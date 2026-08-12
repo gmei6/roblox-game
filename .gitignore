@@ -1,5 +1,14 @@
-# OS / editor cruft
+# Rojo build & sync artifacts
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json
+
+# OS / IDE cache files
 .DS_Store
+.vscode/
+.idea/
 
 # Python
 __pycache__/

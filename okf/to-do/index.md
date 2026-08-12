@@ -5,7 +5,7 @@ type: index
 
 # To-Do
 
-TODO(scaffold): long-form plans and pending verifications live here — the documents that
+Long-form plans and pending verifications live here — the documents that
 `next-actions.md` links *to*, rather than the short pointer list itself.
 
 Contents are `mutability: live`, since a plan gets revised as decisions land on it. An item
@@ -15,6 +15,5 @@ that records what actually happened. A plan still sitting here after execution i
 Use it when a plan is too long to inline in `next-actions.md`, or when work is delegated and
 needs a separate document to verify it afterwards.
 
-<!-- One line per item, newest first. Delete this comment and the placeholder below. -->
-
-- _(none yet)_
+- _(none yet — the one pending verification, the §16 Studio protocol, lives in
+  `FINAL-MVP-PLAN.md` and is tracked from `next-actions.md`)_

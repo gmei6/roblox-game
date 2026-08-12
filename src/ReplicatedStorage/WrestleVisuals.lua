@@ -1,0 +1,38 @@
+-- Path: src/ReplicatedStorage/WrestleVisuals.lua
+-- ClassName: ModuleScript
+
+local TweenService = game:GetService("TweenService")
+local WrestleVisuals = {}
+
+local TWEEN_INFO = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local baseCFrames: { [BasePart]: CFrame } = {}
+
+function WrestleVisuals.ApplyMomentumTilt(armJointPart: BasePart?, momentum: number)
+    if not armJointPart then
+        return
+    end
+
+    if not baseCFrames[armJointPart] then
+        baseCFrames[armJointPart] = armJointPart.CFrame
+    end
+
+    local baseCFrame = baseCFrames[armJointPart]
+    local targetDegrees = math.clamp((momentum / 100) * 45, -45, 45)
+    local targetCFrame = baseCFrame * CFrame.Angles(0, 0, math.rad(targetDegrees))
+
+    TweenService:Create(armJointPart, TWEEN_INFO, { CFrame = targetCFrame }):Play()
+end
+
+function WrestleVisuals.ResetTilt(armJointPart: BasePart?)
+    if not armJointPart then
+        return
+    end
+
+    if not baseCFrames[armJointPart] then
+        baseCFrames[armJointPart] = armJointPart.CFrame
+    end
+
+    TweenService:Create(armJointPart, TWEEN_INFO, { CFrame = baseCFrames[armJointPart] }):Play()
+end
+
+return WrestleVisuals

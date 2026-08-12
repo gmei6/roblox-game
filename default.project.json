@@ -1,0 +1,617 @@
+{
+  "name": "ArmWrestlingMiniGame",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "SharedMath": {
+        "$path": "src/ReplicatedStorage/SharedMath.lua"
+      },
+      "WrestleVisuals": {
+        "$path": "src/ReplicatedStorage/WrestleVisuals.lua"
+      },
+      "Remotes": {
+        "$className": "Folder",
+        "SubmitClick": {
+          "$className": "RemoteEvent"
+        },
+        "SyncMatchStart": {
+          "$className": "RemoteEvent"
+        },
+        "SyncMomentum": {
+          "$className": "RemoteEvent"
+        },
+        "SyncMatchEnd": {
+          "$className": "RemoteEvent"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "ServerInit": {
+        "$path": "src/ServerScriptService/ServerInit.server.lua"
+      },
+      "MatchManager": {
+        "$path": "src/ServerScriptService/MatchManager.lua"
+      },
+      "SeatManager": {
+        "$path": "src/ServerScriptService/SeatManager.lua"
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true
+      },
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Color": [
+            0.38823,
+            0.37254,
+            0.38823
+          ],
+          "Position": [
+            0,
+            -10,
+            0
+          ],
+          "Size": [
+            512,
+            20,
+            512
+          ]
+        }
+      },
+      "WrestleTable": {
+        "$className": "Model",
+        "TableTop": {
+          "$className": "Part",
+          "$properties": {
+            "Anchored": true,
+            "Size": [
+              6,
+              3,
+              4
+            ],
+            "Position": [
+              0,
+              1.5,
+              0
+            ]
+          }
+        },
+        "ArmJoint": {
+          "$className": "Part",
+          "$properties": {
+            "Anchored": true,
+            "Size": [
+              1,
+              2,
+              1
+            ],
+            "Position": [
+              0,
+              4,
+              0
+            ],
+            "Color": [
+              0.784,
+              0.588,
+              0.392
+            ]
+          }
+        },
+        "Seat_Player1": {
+          "$className": "Seat",
+          "$properties": {
+            "Anchored": true,
+            "CanTouch": false,
+            "Position": [
+              -2.5,
+              2,
+              0
+            ]
+          },
+          "ProximityPrompt": {
+            "$className": "ProximityPrompt",
+            "$properties": {
+              "ObjectText": "Arm Wrestling Table",
+              "ActionText": "Sit Player 1",
+              "RequiresLineOfSight": false,
+              "HoldDuration": 0
+            }
+          }
+        },
+        "Seat_Player2": {
+          "$className": "Seat",
+          "$properties": {
+            "Anchored": true,
+            "CanTouch": false,
+            "Position": [
+              2.5,
+              2,
+              0
+            ]
+          },
+          "ProximityPrompt": {
+            "$className": "ProximityPrompt",
+            "$properties": {
+              "ObjectText": "Arm Wrestling Table",
+              "ActionText": "Sit Player 2",
+              "RequiresLineOfSight": false,
+              "HoldDuration": 0
+            }
+          }
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [
+          0,
+          0,
+          0
+        ],
+        "Brightness": 2,
+        "GlobalShadows": true,
+        "Outlines": false,
+        "Technology": "Voxel"
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
+      },
+      "ClickSound": {
+        "$className": "Sound",
+        "$properties": {
+          "SoundId": "rbxassetid://9114223177",
+          "Volume": 0.5
+        }
+      }
+    },
+    "StarterGui": {
+      "ArmWrestleGui": {
+        "$className": "ScreenGui",
+        "$properties": {
+          "ResetOnSpawn": false,
+          "ZIndexBehavior": "Sibling"
+        },
+        "DialController": {
+          "$path": "src/StarterGui/ArmWrestleGui/DialController.client.lua"
+        },
+        "MomentumBarContainer": {
+          "$className": "Frame",
+          "$properties": {
+            "Size": {
+              "UDim2": [
+                [
+                  0,
+                  400
+                ],
+                [
+                  0,
+                  24
+                ]
+              ]
+            },
+            "AnchorPoint": [
+              0.5,
+              0
+            ],
+            "Position": {
+              "UDim2": [
+                [
+                  0.5,
+                  0
+                ],
+                [
+                  0.85,
+                  0
+                ]
+              ]
+            },
+            "BackgroundColor3": [
+              0.117,
+              0.117,
+              0.137
+            ],
+            "Visible": false
+          },
+          "UICorner": {
+            "$className": "UICorner",
+            "$properties": {
+              "CornerRadius": {
+                "UDim": [
+                  0.5,
+                  0
+                ]
+              }
+            }
+          },
+          "MomentumBarFill": {
+            "$className": "Frame",
+            "$properties": {
+              "Size": {
+                "UDim2": [
+                  [
+                    0.5,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "BackgroundColor3": [
+                1,
+                1,
+                1
+              ],
+              "BorderSizePixel": 0
+            },
+            "UICorner": {
+              "$className": "UICorner",
+              "$properties": {
+                "CornerRadius": {
+                  "UDim": [
+                    0.5,
+                    0
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "EndMatchBanner": {
+          "$className": "TextLabel",
+          "$properties": {
+            "Size": {
+              "UDim2": [
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  100
+                ]
+              ]
+            },
+            "AnchorPoint": [
+              0.5,
+              0.5
+            ],
+            "Position": {
+              "UDim2": [
+                [
+                  0.5,
+                  0
+                ],
+                [
+                  0.3,
+                  0
+                ]
+              ]
+            },
+            "BackgroundTransparency": 1,
+            "TextScaled": true,
+            "TextColor3": [
+              1,
+              1,
+              1
+            ],
+            "Text": "",
+            "Visible": false,
+            "ZIndex": 20
+          }
+        },
+        "DialFrame": {
+          "$className": "Frame",
+          "$properties": {
+            "Size": {
+              "UDim2": [
+                [
+                  0,
+                  240
+                ],
+                [
+                  0,
+                  240
+                ]
+              ]
+            },
+            "AnchorPoint": [
+              0.5,
+              0.5
+            ],
+            "Position": {
+              "UDim2": [
+                [
+                  0.5,
+                  0
+                ],
+                [
+                  0.5,
+                  0
+                ]
+              ]
+            },
+            "BackgroundColor3": [
+              0.117,
+              0.117,
+              0.137
+            ],
+            "Visible": false
+          },
+          "UIAspectRatioConstraint": {
+            "$className": "UIAspectRatioConstraint",
+            "$properties": {
+              "AspectRatio": 1,
+              "AspectType": "FitWithinMaxSize",
+              "DominantAxis": "Width"
+            }
+          },
+          "UICorner": {
+            "$className": "UICorner",
+            "$properties": {
+              "CornerRadius": {
+                "UDim": [
+                  0.5,
+                  0
+                ]
+              }
+            }
+          },
+          "CountdownLabel": {
+            "$className": "TextLabel",
+            "$properties": {
+              "Size": {
+                "UDim2": [
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "BackgroundTransparency": 1,
+              "TextScaled": true,
+              "TextColor3": [
+                1,
+                1,
+                1
+              ],
+              "Text": "",
+              "ZIndex": 10
+            }
+          },
+          "ZoneGood": {
+            "$className": "Frame",
+            "$properties": {
+              "Size": {
+                "UDim2": [
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "AnchorPoint": [
+                0.5,
+                0.5
+              ],
+              "Position": {
+                "UDim2": [
+                  [
+                    0.5,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0
+                  ]
+                ]
+              },
+              "BackgroundTransparency": 1
+            },
+            "ZoneGoodArc": {
+              "$className": "Frame",
+              "$properties": {
+                "Size": {
+                  "UDim2": [
+                    [
+                      0,
+                      48
+                    ],
+                    [
+                      0.45,
+                      0
+                    ]
+                  ]
+                },
+                "AnchorPoint": [
+                  0.5,
+                  0
+                ],
+                "Position": {
+                  "UDim2": [
+                    [
+                      0.5,
+                      0
+                    ],
+                    [
+                      0.05,
+                      0
+                    ]
+                  ]
+                },
+                "BackgroundColor3": [
+                  0.313,
+                  0.784,
+                  0.47
+                ],
+                "BorderSizePixel": 0
+              }
+            }
+          },
+          "ZonePerfect": {
+            "$className": "Frame",
+            "$properties": {
+              "Size": {
+                "UDim2": [
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "AnchorPoint": [
+                0.5,
+                0.5
+              ],
+              "Position": {
+                "UDim2": [
+                  [
+                    0.5,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0
+                  ]
+                ]
+              },
+              "BackgroundTransparency": 1
+            },
+            "ZonePerfectArc": {
+              "$className": "Frame",
+              "$properties": {
+                "Size": {
+                  "UDim2": [
+                    [
+                      0,
+                      16
+                    ],
+                    [
+                      0.45,
+                      0
+                    ]
+                  ]
+                },
+                "AnchorPoint": [
+                  0.5,
+                  0
+                ],
+                "Position": {
+                  "UDim2": [
+                    [
+                      0.5,
+                      0
+                    ],
+                    [
+                      0.05,
+                      0
+                    ]
+                  ]
+                },
+                "BackgroundColor3": [
+                  1,
+                  0.843,
+                  0
+                ],
+                "BorderSizePixel": 0
+              }
+            }
+          },
+          "NeedleHolder": {
+            "$className": "Frame",
+            "$properties": {
+              "Size": {
+                "UDim2": [
+                  [
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    0
+                  ]
+                ]
+              },
+              "AnchorPoint": [
+                0.5,
+                0.5
+              ],
+              "Position": {
+                "UDim2": [
+                  [
+                    0.5,
+                    0
+                  ],
+                  [
+                    0.5,
+                    0
+                  ]
+                ]
+              },
+              "BackgroundTransparency": 1
+            },
+            "Needle": {
+              "$className": "Frame",
+              "$properties": {
+                "Size": {
+                  "UDim2": [
+                    [
+                      0,
+                      4
+                    ],
+                    [
+                      0.45,
+                      0
+                    ]
+                  ]
+                },
+                "AnchorPoint": [
+                  0.5,
+                  0
+                ],
+                "Position": {
+                  "UDim2": [
+                    [
+                      0.5,
+                      0
+                    ],
+                    [
+                      0.05,
+                      0
+                    ]
+                  ]
+                },
+                "BackgroundColor3": [
+                  1,
+                  1,
+                  1
+                ],
+                "BorderSizePixel": 0,
+                "ZIndex": 5
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

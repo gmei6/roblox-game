@@ -10,13 +10,33 @@ this file's content plus the diff/artifact under review and the spec it claims t
 nothing else, including no view of the reviewer's or critic's findings. It always runs an
 internal-consistency pass on the deliverable first, before checking anything below.
 
-- TODO(scaffold): What must be true, checked against artifacts on disk, for a change to count as
-  done in this project? (e.g. tests exist and pass, docs updated, specific files present.) List
-  the checklist items here — this becomes the binary PASS/FAIL bar.
-- TODO(scaffold): What past mistakes or traps (a lessons-learned doc, a known failure mode) should
-  the auditor always check were not repeated?
-- TODO(scaffold): Anything this project claims often but sometimes fabricates or skips (e.g. "ran
-  the tests," "checked in CI") that the auditor should verify from disk rather than take on faith?
-
-Until filled in, the `verify` skill uses its own generic auditor criteria (Definition-of-Done
-evidence from disk, laziness/fabrication checks) instead of this file.
+- Binary PASS/FAIL bar (see `okf/architecture/definition-of-done.md` for the full
+  version), for any change to `default.project.json`, `MatchManager.lua`,
+  `SeatManager.lua`, or `DialController.client.lua`:
+  1. `rojo build` was actually run and succeeded (exit 0) - not just "the JSON looks
+     valid."
+  2. `selene src/` was actually run and reports 0 errors, 0 warnings.
+  3. `stylua --check src/ tests/` was actually run and exits 0.
+  4. `lune run tests/SharedMath.test.lua` was actually run and reports "All checks
+     passed successfully."
+  5. If the change affects runtime behavior, not just structure - was a real Studio
+     test actually performed, and which specific item(s) of `FINAL-MVP-PLAN.md` §16
+     did it cover? A claim of "verified" that only ran the four checks above but
+     touches seat/physics/camera/timing behavior is incomplete.
+- Past traps to check were not repeated (all found and fixed once already, in this
+  project's own history - see `FINAL-MVP-PLAN.md` §2 for the full account of each):
+  a `.lua` file named with an unrecognized Rojo suffix instead of `.server.lua`/
+  `.client.lua`; a flat-array `UDim2`/`UDim` in the manifest instead of the explicit
+  wrapper form; a `RemoteEvent` broadcast (`FireAllClients`) with no participant
+  check on the receiving client, so non-participants see UI meant for match
+  participants only; a sentinel value compared by equality against a real player's
+  `UserId`; module-level match state with no per-match guard against a dying
+  coroutine from a prior aborted match.
+- Things this project's own history shows get claimed without being run: "the build
+  succeeds" (verify with a real `rojo build`, not by reading the JSON); "the lint/
+  format/tests pass" (verify by actually running `selene`/`stylua`/`lune` - they were
+  pinned in `rokit.toml` for two fix rounds before anyone actually ran them);
+  "verified in Studio" (this can only be true if a human actually ran Studio and
+  reported a concrete observation - there is no way to run Roblox Studio headlessly,
+  so any such claim from an agent alone should be treated as unverified until a
+  human confirms it).
