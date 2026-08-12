@@ -1,0 +1,12 @@
+# OS / editor cruft
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+
+# Agent working dirs (regenerable / session-local)
+.lavish/
+.scratch/
+.worktrees/
+.gnhf/
