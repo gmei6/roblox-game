@@ -72,6 +72,28 @@ else
     print("SKIP TargetAngle PRNG test (Roblox C++ Random engine tested natively in Studio)")
 end
 
+-- 4. Bot difficulty weight tables
+-- Medium must stay bit-for-bit identical to the original single bot-mode weights so a
+-- player who never touches the difficulty picker sees zero behavior change.
+local medium = SharedMath.GetBotWeightsForDifficulty(SharedMath.BOT_DIFFICULTY_MEDIUM)
+check("bot weights Medium score order is PERFECT/GOOD/MISS/SKIP", medium[1].score, SharedMath.SCORE_PERFECT)
+check("bot weights Medium PERFECT matches legacy default", medium[1].weight, 30)
+check("bot weights Medium GOOD matches legacy default", medium[2].weight, 40)
+check("bot weights Medium MISS matches legacy default", medium[3].weight, 20)
+check("bot weights Medium SKIP matches legacy default", medium[4].weight, 10)
+
+local easy = SharedMath.GetBotWeightsForDifficulty(SharedMath.BOT_DIFFICULTY_EASY)
+local hard = SharedMath.GetBotWeightsForDifficulty(SharedMath.BOT_DIFFICULTY_HARD)
+check("bot weights Easy misses more than Medium", easy[3].weight > medium[3].weight, true)
+check("bot weights Hard perfects more than Medium", hard[1].weight > medium[1].weight, true)
+
+check(
+    "bot weights unknown difficulty falls back to Medium",
+    SharedMath.GetBotWeightsForDifficulty("bogus")[1].weight,
+    30
+)
+check("bot weights nil difficulty falls back to Medium", SharedMath.GetBotWeightsForDifficulty(nil)[1].weight, 30)
+
 if failures > 0 then
     print(string.format("\n%d check(s) failed", failures))
     os.exit(1)

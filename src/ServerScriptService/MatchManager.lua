@@ -5,15 +5,14 @@ local MatchManager = {}
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
-local RunService = game:GetService("RunService")
 local SharedMath = require(ReplicatedStorage:WaitForChild("SharedMath"))
 
--- Debug-only: lets `p2` be omitted so one real player can solo-test against a
--- scripted opponent instead of needing a second Studio client every iteration.
--- The bot never touches EvaluateClickScore/GetNeedleAngle/GetTargetAngle at all --
--- it rolls a weighted outcome directly, so none of the real scoring math is
--- exercised by bot mode and there is zero risk of the bot silently masking a real
--- timing bug.
+-- The human player is always passed as p1, regardless of which physical seat they sit
+-- in -- human-vs-bot is the only match mode now. The bot never touches
+-- EvaluateClickScore/GetNeedleAngle/GetTargetAngle at all -- it rolls a weighted outcome
+-- directly (weights vary by difficulty, see SharedMath.GetBotWeightsForDifficulty), so
+-- none of the real scoring math is exercised by bot mode and there is zero risk of the
+-- bot silently masking a real timing bug.
 --
 -- BOT_USER_ID is sent as p2Id in SyncMatchStart purely as inert placeholder data --
 -- clients are told isBotMatch/isBotWinner explicitly (see SyncMatchStart/SyncMatchEnd
@@ -24,21 +23,16 @@ local SharedMath = require(ReplicatedStorage:WaitForChild("SharedMath"))
 -- reintroduce an `== BOT_USER_ID` check anywhere -- that is exactly the bug this
 -- constant's value used to cause.
 local BOT_USER_ID = -1
-local BOT_SCORE_WEIGHTS = {
-    { score = SharedMath.SCORE_PERFECT, weight = 30 },
-    { score = SharedMath.SCORE_GOOD, weight = 40 },
-    { score = SharedMath.SCORE_MISS, weight = 20 },
-    { score = SharedMath.SCORE_SKIP, weight = 10 },
-}
 
-local function BotDecideScore(): number
+local function BotDecideScore(difficulty: string): number
+    local weights = SharedMath.GetBotWeightsForDifficulty(difficulty)
     local totalWeight = 0
-    for _, entry in ipairs(BOT_SCORE_WEIGHTS) do
+    for _, entry in ipairs(weights) do
         totalWeight += entry.weight
     end
     local roll = math.random(1, totalWeight)
     local cumulative = 0
-    for _, entry in ipairs(BOT_SCORE_WEIGHTS) do
+    for _, entry in ipairs(weights) do
         cumulative += entry.weight
         if roll <= cumulative then
             return entry.score
@@ -59,7 +53,6 @@ local CurrentRotationId = 0
 local MatchMomentum = 0
 local TurnQueue: { [number]: { [number]: number } } = {}
 local ActivePlayer1: Player? = nil
-local ActivePlayer2: Player? = nil
 local IsMatchRunning = false
 -- Guards the module-level state above from a dying RunMatch coroutine (still in its
 -- post-loop tail: computing the winner, firing SyncMatchEnd, then a 2s wait) writing
@@ -91,7 +84,7 @@ SubmitClick.OnServerEvent:Connect(function(player: Player, rotationId: any)
     if not IsMatchRunning then
         return
     end
-    if player ~= ActivePlayer1 and player ~= ActivePlayer2 then
+    if player ~= ActivePlayer1 then
         return
     end
 
@@ -123,15 +116,11 @@ function MatchManager.AbortMatch()
     IsMatchRunning = false
 end
 
-function MatchManager.RunMatch(p1: Player, p2: Player?, tablePos: Vector3)
-    assert(p2 ~= nil or RunService:IsStudio(), "MatchManager: bot mode (p2 = nil) is Studio-only")
-    local isBotMatch = p2 == nil
-
+function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, tablePos: Vector3)
     CurrentMatchToken += 1
     local myToken = CurrentMatchToken
 
-    ActivePlayer1 = p1
-    ActivePlayer2 = p2
+    ActivePlayer1 = humanPlayer
     MatchMomentum = 0
     CurrentRotationId = 1
     MasterSeed = Random.new():NextInteger(1, 1000000)
@@ -139,8 +128,7 @@ function MatchManager.RunMatch(p1: Player, p2: Player?, tablePos: Vector3)
     IsMatchRunning = true
 
     MatchStartTime = Workspace:GetServerTimeNow() + 3.0
-    local p2UserId = if isBotMatch then BOT_USER_ID else (p2 :: Player).UserId
-    SyncMatchStart:FireAllClients(MatchStartTime, MasterSeed, p1.UserId, p2UserId, isBotMatch, tablePos)
+    SyncMatchStart:FireAllClients(MatchStartTime, MasterSeed, humanPlayer.UserId, BOT_USER_ID, true, tablePos)
     task.wait(3.0)
 
     while IsMatchRunning and myToken == CurrentMatchToken do
@@ -156,8 +144,8 @@ function MatchManager.RunMatch(p1: Player, p2: Player?, tablePos: Vector3)
         end
 
         local queue = TurnQueue[CurrentRotationId] or {}
-        local p1Score = queue[p1.UserId] or SharedMath.SCORE_SKIP
-        local p2Score = if isBotMatch then BotDecideScore() else (queue[(p2 :: Player).UserId] or SharedMath.SCORE_SKIP)
+        local p1Score = queue[humanPlayer.UserId] or SharedMath.SCORE_SKIP
+        local p2Score = BotDecideScore(botDifficulty)
 
         local deltaM = p1Score - p2Score
         MatchMomentum = math.clamp(MatchMomentum + deltaM, SharedMath.MIN_MOMENTUM, SharedMath.MAX_MOMENTUM)
@@ -181,20 +169,16 @@ function MatchManager.RunMatch(p1: Player, p2: Player?, tablePos: Vector3)
         return
     end
 
-    -- winnerId is either a real UserId or 0 (draw / bot win) -- never BOT_USER_ID.
+    -- winnerId is either the human's UserId or 0 (draw / bot win) -- never BOT_USER_ID.
     -- isBotWinner is the sole signal for "the bot won"; clients must check it before
     -- ever comparing winnerId to their own UserId (see the module-level comment above
     -- on why an equality check against BOT_USER_ID is unsafe).
     local winnerId = 0
     local isBotWinner = false
     if MatchMomentum > 0 then
-        winnerId = p1.UserId
+        winnerId = humanPlayer.UserId
     elseif MatchMomentum < 0 then
-        if isBotMatch then
-            isBotWinner = true
-        else
-            winnerId = (p2 :: Player).UserId
-        end
+        isBotWinner = true
     end
 
     SyncMatchEnd:FireAllClients(winnerId, isBotWinner)
@@ -206,7 +190,6 @@ function MatchManager.RunMatch(p1: Player, p2: Player?, tablePos: Vector3)
 
     IsMatchRunning = false
     ActivePlayer1 = nil
-    ActivePlayer2 = nil
     TurnQueue = {}
 end
 
