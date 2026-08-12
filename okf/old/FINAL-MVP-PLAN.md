@@ -1,3 +1,11 @@
+> **Historical, frozen document.** This was the design plan used to originally stand up
+> this repo's MVP; it is no longer maintained and is not updated as the game changes
+> (see `okf/decisions/d-002-bot-only-matches-remove-pvp.md` for the first change to land
+> after this file was retired). It describes a two-human-PvP design that this project no
+> longer builds - the code has since moved to human-vs-bot as its sole mode. Current
+> architecture, status, and decisions live in `okf/` via the `edit-okf` skill; this file
+> is kept only as a point-in-time reference for how the original MVP was built.
+
 # Technical Architecture & Implementation Plan: Arm Wrestling Mini-Game (MVP)
 
 ## 1. Executive Summary

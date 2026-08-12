@@ -1,0 +1,23 @@
+---
+description: Points a new collaborator (Charlie) at the project onboarding doc
+alwaysApply: true
+---
+
+<!--
+  Best-effort Cursor rule - Cursor's exact rule-file format/behavior hasn't been
+  verified against a real Cursor install in this repo yet. If this isn't loading
+  or the frontmatter fields aren't recognized, check Cursor's current docs for
+  the right syntax and fix this file; it isn't load-bearing for anything else.
+-->
+
+# New collaborator on this repo?
+
+Before doing anything else, read `okf/charlie/onboarding.md` (and its visual
+companion, `okf/charlie/welcome.html`, in a browser). It covers: installing the
+Rojo/Cursor toolchain, why this project builds through tracked text files instead
+of hand-editing in Roblox Studio, real uncommitted work currently sitting in this
+repo that needs care, what to work on next, and a chunk of unwired-but-not-lost
+work (a larger hub environment) that's ready to be picked back up.
+
+`AGENTS.md` at the repo root is the project's constitution - read that too, it's
+short and non-negotiable.

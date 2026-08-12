@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Welcome, Charlie</title>
+<style>
+:root {
+  --bg:#f6f3ea; --surface:#ffffff; --rail-bg:#efebde;
+  --ink:#1e2530; --ink-soft:#5b6672; --line:rgba(30,37,48,0.13);
+  --accent-cool:#2e6e76; --accent-cool-soft:rgba(46,110,118,0.14);
+  --accent-warm:#bd5a2e; --accent-warm-soft:rgba(189,90,46,0.14);
+  --good:#4b7a3f; --good-soft:rgba(75,122,63,0.14);
+  --bad:#a8434a; --bad-soft:rgba(168,67,74,0.14);
+  --plum:#8e4a72; --plum-soft:rgba(142,74,114,0.14);
+  --font-display:"Iowan Old Style","Sitka Text","Palatino Linotype",Palatino,Georgia,serif;
+  --font-body:"Sitka Text","Iowan Old Style",Georgia,serif;
+  --font-label:-apple-system,"Avenir Next","Century Gothic","Segoe UI",sans-serif;
+  --font-mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#10141a; --surface:#161b22; --rail-bg:#12171d;
+  --ink:#e7e3d8; --ink-soft:#9aa4ad; --line:rgba(231,227,216,0.14);
+  --accent-cool:#6fc7ce; --accent-cool-soft:rgba(111,199,206,0.14);
+  --accent-warm:#e2905a; --accent-warm-soft:rgba(226,144,90,0.16);
+  --good:#7fbf8e; --good-soft:rgba(127,191,142,0.16);
+  --bad:#e0838f; --bad-soft:rgba(224,131,143,0.16);
+  --plum:#d095b8; --plum-soft:rgba(208,149,184,0.16);
+}}
+:root[data-theme="dark"]{
+  --bg:#10141a; --surface:#161b22; --rail-bg:#12171d;
+  --ink:#e7e3d8; --ink-soft:#9aa4ad; --line:rgba(231,227,216,0.14);
+  --accent-cool:#6fc7ce; --accent-cool-soft:rgba(111,199,206,0.14);
+  --accent-warm:#e2905a; --accent-warm-soft:rgba(226,144,90,0.16);
+  --good:#7fbf8e; --good-soft:rgba(127,191,142,0.16);
+  --bad:#e0838f; --bad-soft:rgba(224,131,143,0.16);
+  --plum:#d095b8; --plum-soft:rgba(208,149,184,0.16);
+}
+:root[data-theme="light"]{
+  --bg:#f6f3ea; --surface:#ffffff; --rail-bg:#efebde;
+  --ink:#1e2530; --ink-soft:#5b6672; --line:rgba(30,37,48,0.13);
+  --accent-cool:#2e6e76; --accent-cool-soft:rgba(46,110,118,0.14);
+  --accent-warm:#bd5a2e; --accent-warm-soft:rgba(189,90,46,0.14);
+  --good:#4b7a3f; --good-soft:rgba(75,122,63,0.14);
+  --bad:#a8434a; --bad-soft:rgba(168,67,74,0.14);
+  --plum:#8e4a72; --plum-soft:rgba(142,74,114,0.14);
+}
+*{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.65}
+code{font-family:var(--font-mono);font-size:0.85em;background:var(--accent-cool-soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.eyebrow{font-family:var(--font-label);font-size:0.72rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--ink-soft)}
+
+.hero{max-width:1100px;margin:0 auto;padding:4rem 1.5rem 2rem}
+.hero h1{font-family:var(--font-display);font-weight:600;font-style:italic;font-size:clamp(2rem,4.6vw,3rem);line-height:1.32;margin:.6rem 0 1rem;text-wrap:balance;letter-spacing:-.01em;max-width:24ch;padding:.06em .12em .14em 0}
+.hero .dek{max-width:68ch;color:var(--ink-soft);font-size:1.08rem}
+.hero .dek em{color:var(--ink);font-style:normal;font-weight:600}
+.hero-chips{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
+.chip{font-family:var(--font-label);font-size:.78rem;color:var(--accent-cool);background:var(--accent-cool-soft);border:1px solid var(--accent-cool-soft);padding:.3rem .75rem;border-radius:999px}
+.chip.warm{color:var(--accent-warm);background:var(--accent-warm-soft);border-color:var(--accent-warm-soft)}
+
+.layout{max-width:1100px;margin:0 auto;padding:0 1.5rem 6rem}
+main{min-width:0}
+section.chapter{padding-top:3.4rem;margin-top:3.4rem;border-top:1px solid var(--line);scroll-margin-top:1.5rem}
+section.chapter:first-child{margin-top:0;padding-top:0;border-top:none}
+h2.chapter-title{font-family:var(--font-display);font-weight:600;font-size:clamp(1.35rem,2.4vw,1.65rem);margin:0;text-wrap:balance}
+.chapter-sub{color:var(--ink-soft);font-family:var(--font-label);font-size:.92rem;margin:.4rem 0 1.5rem;max-width:68ch}
+p{max-width:68ch}
+h3.sub{font-family:var(--font-display);font-size:1.08rem;font-weight:600;margin:2rem 0 .5rem;text-wrap:balance}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1.1rem 1.3rem;margin-bottom:1rem}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem}
+.card-headline{font-size:1.02rem;font-weight:600;margin:0;max-width:56ch;min-width:0}
+.tid{font-family:var(--font-mono);font-size:.76rem;color:var(--accent-cool);background:var(--accent-cool-soft);border-radius:4px;padding:.1rem .45rem;margin-right:.5rem;white-space:nowrap}
+.badges{display:flex;gap:.4rem;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end}
+.badge{font-family:var(--font-label);font-size:.68rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:.2rem .6rem;border-radius:999px;white-space:nowrap}
+.badge[data-p="agy"]{color:var(--good);background:var(--good-soft)}
+.badge[data-p="keep"]{color:var(--bad);background:var(--bad-soft)}
+.badge[data-p="neutral"]{color:var(--ink-soft);background:rgba(128,138,148,.18)}
+.badge[data-p="warm"]{color:var(--accent-warm);background:var(--accent-warm-soft)}
+.badge[data-p="plum"]{color:var(--plum);background:var(--plum-soft)}
+.card p{margin:.5rem 0}
+.card p:last-child{margin-bottom:0}
+.meta{font-family:var(--font-label);font-size:.82rem;color:var(--ink-soft);margin-top:.7rem;padding-top:.6rem;border-top:1px dashed var(--line)}
+.meta b{color:var(--ink);font-weight:600}
+
+.callout{border-left:3px solid var(--accent-warm);background:var(--accent-warm-soft);padding:.75rem 1rem;border-radius:0 4px 4px 0;font-size:.92rem;margin:.9rem 0;max-width:68ch}
+.callout strong.lbl{display:block;font-family:var(--font-label);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:.3rem;color:var(--ink)}
+.callout.cool{border-left-color:var(--accent-cool);background:var(--accent-cool-soft)}
+.callout.good{border-left-color:var(--good);background:var(--good-soft)}
+.callout.bad{border-left-color:var(--bad);background:var(--bad-soft)}
+.callout p{margin:0 0 .5rem;max-width:none}
+.callout p:last-child{margin-bottom:0}
+
+.table-wrap{overflow-x:auto;margin:.9rem 0 1rem}
+table{border-collapse:collapse;width:100%;font-size:.85rem;font-variant-numeric:tabular-nums;min-width:640px}
+th,td{border:1px solid var(--line);padding:.45rem .65rem;text-align:left;vertical-align:top}
+th{color:var(--ink-soft);font-family:var(--font-label);font-weight:600;font-size:.72rem;letter-spacing:.03em;text-transform:uppercase;background:var(--rail-bg)}
+td.n{text-align:right}
+tr.hi td{background:var(--accent-warm-soft)}
+
+.mermaid-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1.2rem .8rem;margin:1.2rem 0 .5rem}
+.mermaid{text-align:center}
+.mermaid svg{max-width:100%;height:auto}
+.mermaid .nodeLabel,.mermaid .edgeLabel,.mermaid span.nodeLabel p{color:var(--ink)!important;font-family:var(--font-label)!important}
+.mermaid .edgeLabel,.mermaid .edgeLabel rect{background:var(--surface)!important;fill:var(--surface)!important}
+.mermaid .edgePath .path,.mermaid .flowchart-link{stroke:var(--ink-soft)!important}
+.mermaid marker path{fill:var(--ink-soft)!important;stroke:var(--ink-soft)!important}
+figcaption{font-family:var(--font-label);font-size:.8rem;color:var(--ink-soft);margin-top:.6rem;max-width:68ch}
+
+pre.code{background:var(--rail-bg);border:1px solid var(--line);border-radius:5px;padding:.9rem 1rem;overflow-x:auto;font-family:var(--font-mono);font-size:.78rem;line-height:1.55;margin:.7rem 0}
+pre.code .c{color:var(--ink-soft)}
+
+details{margin-top:.7rem}
+details>summary{cursor:pointer;list-style:none;color:var(--accent-cool);font-family:var(--font-label);font-size:.82rem;font-weight:600;display:flex;align-items:center;gap:.4rem;user-select:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";font-size:.65rem}
+details[open]>summary::before{content:"▾"}
+details>summary:hover{color:var(--accent-warm)}
+.details-body{margin-top:.8rem;padding-top:.8rem;border-top:1px dashed var(--line);font-size:.95rem}
+
+.qcard{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent-cool);border-radius:0 6px 6px 0;padding:1.1rem 1.3rem;margin-bottom:1rem}
+.qcard h4{font-family:var(--font-display);font-size:1.02rem;margin:0 0 .3rem;font-weight:600}
+.qcard .why{color:var(--ink-soft);font-size:.9rem;margin:0 0 .9rem;max-width:64ch}
+.opts{display:flex;flex-direction:column;gap:.45rem;margin-bottom:.9rem}
+.opts label{display:flex;gap:.6rem;align-items:flex-start;font-size:.93rem;padding:.5rem .7rem;border:1px solid var(--line);border-radius:5px;cursor:pointer;min-width:0}
+.opts label:hover{border-color:var(--accent-cool)}
+.opts input[type=radio]{margin-top:.32rem;flex:0 0 auto;accent-color:var(--accent-cool)}
+.opts .otxt{min-width:0}
+.opts .otxt span{display:block;color:var(--ink-soft);font-size:.84rem;line-height:1.45}
+.rec{font-family:var(--font-label);font-size:.64rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--good);background:var(--good-soft);padding:.1rem .4rem;border-radius:3px;margin-left:.4rem;white-space:nowrap}
+button.queue{font-family:var(--font-label);font-size:.82rem;font-weight:600;color:var(--bg);background:var(--accent-cool);border:none;padding:.45rem 1rem;border-radius:5px;cursor:pointer}
+button.queue:hover{background:var(--accent-warm)}
+.qstate{font-family:var(--font-label);font-size:.78rem;color:var(--good);margin-left:.7rem}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="eyebrow">Arm Wrestling Minigame · Onboarding · For Charlie</div>
+  <h1>Welcome to the project - here's everything you need to get moving</h1>
+  <p class="dek">
+    This is the visual companion to <code>okf/charlie/onboarding.md</code> - same
+    content, easier to skim. You're working in <em>Cursor</em>, the project is
+    built with <em>Rojo</em>, and there's real, uncommitted work already sitting in
+    this repo that needs care before you touch git.
+  </p>
+  <div class="hero-chips">
+    <span class="chip">Toolchain: Rokit → rojo / selene / stylua / lune</span>
+    <span class="chip warm">Nothing is committed yet - read section 3 first</span>
+  </div>
+</header>
+
+<div class="layout">
+<main>
+
+<section class="chapter" id="setup">
+  <h2 class="chapter-title">1 · Installing and working with Rojo + Cursor</h2>
+  <p class="chapter-sub">Four steps to a working local setup.</p>
+
+  <div class="card">
+    <div class="card-head">
+      <p class="card-headline"><span class="tid">1</span>Install Rokit</p>
+    </div>
+    <p>Rokit is the version manager this project pins its toolchain through - it reads <code>rokit.toml</code> and installs the exact versions this repo expects.</p>
+    <pre class="code">curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash</pre>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <p class="card-headline"><span class="tid">2</span>Install the pinned tools</p>
+    </div>
+    <p>From the repo root:</p>
+    <pre class="code">rokit install</pre>
+    <div class="meta">First run prompts you to trust each tool individually - that's expected.</div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <p class="card-headline"><span class="tid">3</span>Build, serve, connect</p>
+      <div class="badges"><span class="badge" data-p="warm">Full steps in README.md</span></div>
+    </div>
+    <p>Building the place file, starting <code>rojo serve</code>, installing the Rojo Studio plugin, and clicking <b>Connect</b> once inside Studio - all documented in <code>README.md</code>'s "Getting Started" section. Follow that directly rather than a second copy of the same steps here.</p>
+    <div class="callout bad">
+      <strong class="lbl">Silent failure mode</strong>
+      <p>A <code>rojo serve</code> running with no Studio plugin connected shows <b>no error on either side</b> - it just silently doesn't update. If Studio isn't reflecting file changes, check the plugin panel for a "Connect" button before assuming anything is broken.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <p class="card-headline"><span class="tid">4</span>Cursor-specific setup</p>
+      <div class="badges"><span class="badge" data-p="neutral">Not yet verified</span></div>
+    </div>
+    <p>Open this repo's folder directly in Cursor (not a parent folder). Install the <b>Rojo</b> extension from Cursor's extension marketplace - Cursor is a VS Code fork and supports the same extension ecosystem. Use Cursor's integrated terminal for <code>rojo serve</code> / <code>selene</code> / <code>stylua</code> / <code>lune</code>, same commands as above.</p>
+    <div class="meta">This step hasn't been confirmed against a real Cursor install yet - if the extension name or behavior doesn't match what you see, tell Gary.</div>
+  </div>
+</section>
+
+<section class="chapter" id="how-rojo-works">
+  <h2 class="chapter-title">2 · How Rojo works, and why we build this way</h2>
+  <p class="chapter-sub">The short version: text files are the source of truth. Studio is a mirror, not a save file.</p>
+
+  <p><code>default.project.json</code> plus the <code>.lua</code> files under <code>src/</code> are authoritative - not the Roblox place file, and not whatever currently exists live inside an open Studio session. Text files are diffable, reviewable, and git-trackable. A Studio session's live DataModel is none of those things until something exports it.</p>
+
+  <figure>
+    <div class="mermaid-wrap">
+      <pre class="mermaid">
+graph TD
+  A["default.project.json + src/*.lua<br/>(git-tracked, source of truth)"] -->|"rojo serve watches"| B["rojo serve"]
+  B -->|"live sync push"| C["Roblox Studio<br/>(Rojo plugin, Connected)"]
+  C -.->|"hand-edited directly here<br/>NOT synced back"| D["lost on next resync"]
+  E["Studio's built-in Assistant<br/>(quick prototyping)"] -->|"Save to File → .rbxmx"| F["okf/roblox-assistant-generated/"]
+  F -->|"converted by hand into A"| A
+      </pre>
+    </div>
+    <figcaption>Sync only flows one direction: files → Studio. Anything built only in Studio needs to be exported before it's real.</figcaption>
+  </figure>
+
+  <div class="callout bad">
+    <strong class="lbl">This already almost happened once</strong>
+    <p>A large 3×3-zone hub layout ("Brutalist Hub") was built directly in Studio earlier this session (maybe 10 minutes of AI-generation work, not hours - but the risk is the same either way) and came within <b>one <code>rojo serve</code> restart</b> of being permanently lost, because it only existed live in Studio and nowhere in the tracked project. It was recovered in time - but only because the risk was caught before reconnecting. See section 5 below for where that work ended up.</p>
+  </div>
+
+  <h3 class="sub">The one sanctioned exception: Roblox Studio's Assistant</h3>
+  <p>Studio's built-in Assistant feature is genuinely useful for quick generative prototyping directly in Studio. If you use it:</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Step</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Right-click the instance(s) in Studio's Explorer → <b>Save to File...</b></td></tr>
+      <tr><td>2</td><td>Choose <b>Roblox XML Model File (<code>.rbxmx</code>)</b> - not the binary <code>.rbxm</code></td></tr>
+      <tr class="hi"><td>3</td><td>Save it into <code>okf/roblox-assistant-generated/</code> - the holding pen for "exists in Studio, exported, not yet captured"</td></tr>
+      <tr><td>4</td><td>Treat it as <i>not yet real</i> until it's converted into <code>default.project.json</code>/<code>src/</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout cool">
+    <strong class="lbl">Don't confuse this with okf/agy/</strong>
+    <p><code>okf/agy/</code> is a completely different thing - session logs from <b>Antigravity</b>, a separate AI CLI tool Gary also uses for design work, with its own append-only conventions. <code>okf/roblox-assistant-generated/</code> is specifically for raw exports out of Roblox Studio's own Assistant feature.</p>
+  </div>
+</section>
+
+<section class="chapter" id="housekeeping">
+  <h2 class="chapter-title">3 · Housekeeping facts before you touch anything</h2>
+  <p class="chapter-sub">Read this before running any git command.</p>
+
+  <div class="callout bad">
+    <strong class="lbl">Nothing is committed beyond the original scaffold</strong>
+    <p><code>git log</code> currently shows exactly <b>two commits</b> - the official <code>project-init</code> scaffold and the initial MVP merge. Everything since (bot-only match mode, the full GUI rework, the Brutalist Hub work, all of it) is sitting <b>uncommitted</b> in the working tree right now. Run <code>git status</code> before any command that could discard uncommitted work - <code>checkout</code>, <code>reset</code>, <code>clean</code>. There is a lot to lose.</p>
+  </div>
+
+  <h3 class="sub">The verification bar</h3>
+  <p>Non-negotiable for any change to <code>default.project.json</code>, <code>MatchManager.lua</code>, <code>SeatManager.lua</code>, or <code>DialController.client.lua</code>:</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Check</th><th>Must show</th></tr></thead>
+    <tbody>
+      <tr><td><code>rojo build</code></td><td>exit 0</td></tr>
+      <tr><td><code>selene src/</code></td><td>0 errors, 0 warnings</td></tr>
+      <tr><td><code>stylua --check src/ tests/</code></td><td>clean (exit 0)</td></tr>
+      <tr><td><code>lune run tests/*.test.lua</code></td><td>all pass</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><code>AGENTS.md</code> at the repo root has the full rule and this project's other non-negotiable invariants - read it first, it's short.</p>
+</section>
+
+<section class="chapter" id="next-actions">
+  <h2 class="chapter-title">4 · What to work on right now</h2>
+  <p class="chapter-sub">Kept current in one place - don't duplicate it here.</p>
+  <div class="card">
+    <p class="card-headline">See <code>okf/next-actions.md</code></p>
+    <p>That file is the living source of truth for near-term priorities. This page and <code>onboarding.md</code> intentionally don't fork a second list that could drift out of sync with it.</p>
+  </div>
+</section>
+
+<section class="chapter" id="brutalist-hub">
+  <h2 class="chapter-title">5 · The unwired Brutalist Hub - yours to pick up</h2>
+  <p class="chapter-sub">A real, substantial piece of work, paused for one concrete reason. Not a dead end.</p>
+
+  <p>A larger environment around the arm-wrestling table ("Brutalist Hub": a 3×3-zone building with an atrium, cell blocks, cafeteria, lounge, plus a "Cold War Asylum" decoration pass - rusted metal, fluorescent lighting, atmosphere/fog, clutter props) was built out this session, then <b>deliberately removed from the active <code>Workspace</code> tree</b> because its walls blocked the only entrance to the center room - which made the arm-wrestling table itself untestable. Nothing was deleted.</p>
+
+  <div class="card">
+    <div class="card-head">
+      <p class="card-headline">What already exists</p>
+      <div class="badges"><span class="badge" data-p="good">Nothing lost</span></div>
+    </div>
+    <div class="meta"><b>Scaffold structure:</b> captured in <code>default.project.json</code> history + original export at <code>okf/roblox-assistant-generated/roadmap.rbxmx</code></div>
+    <div class="meta"><b>Decoration script:</b> <code>src/ServerScriptService/AsylumSetup.server.lua</code></div>
+    <div class="meta"><b>Chess table + checkerboard:</b> <code>src/ServerScriptService/ChessBoardInit.server.lua</code></div>
+  </div>
+
+  <div class="callout cool">
+    <strong class="lbl">Known issue to fix along the way</strong>
+    <p>The decoration script sets <code>MaterialVariant</code> strings (e.g. <code>"cinderblock_asylum"</code>, <code>"rusted_metal"</code>) on many parts, but no <code>MaterialVariant</code> has ever actually been registered anywhere in this project - that requires uploading real texture assets to Roblox by hand, which no coding agent can do. Right now those lines are inert no-ops; everything renders as flat <code>Material</code> enum + <code>Color</code> instead of the textured look the names imply.</p>
+  </div>
+
+  <div class="callout good">
+    <strong class="lbl">The ask</strong>
+    <p>Fix the access problem first - the center room needs a real entrance before the hub can coexist with a testable arm-wrestling table. Then carry the design further. Section 6 below has direction and resources for making it look genuinely good.</p>
+  </div>
+</section>
+
+<section class="chapter" id="directions">
+  <h2 class="chapter-title">6 · Potential directions</h2>
+  <p class="chapter-sub">Longer-term and less certain than section 4 - product thinking, not a spec.</p>
+
+  <div class="card">
+    <p class="card-headline">Design</p>
+    <p>Better backgrounds, props, and theme work generally. Real PBR-quality textures aren't achievable from code alone (same asset-upload constraint as the <code>MaterialVariant</code> note above) - these are manual-upload resources:</p>
+    <div class="meta">
+      <b>CC0 textures:</b> <a href="https://ambientcg.com/" target="_blank" rel="noopener">ambientCG</a> ·
+      <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a> ·
+      <a href="https://www.cgbookcase.com/" target="_blank" rel="noopener">cgbookcase</a>
+    </div>
+    <div class="meta">
+      <b>GitHub:</b> <a href="https://github.com/MaximumADHD/Roblox-Materials" target="_blank" rel="noopener">MaximumADHD/Roblox-Materials</a> (Roblox's own official PBR set) ·
+      <a href="https://github.com/loominatrx/useful-roblox-resources" target="_blank" rel="noopener">loominatrx/useful-roblox-resources</a>
+    </div>
+    <div class="meta"><b>Studio plugins:</b> EasyPBR, Texture Library · <b>Generate maps from a flat image:</b> Materialize</div>
+  </div>
+
+  <div class="card">
+    <p class="card-headline">Monetization</p>
+    <p>Not yet designed. Game passes, developer products, and cosmetic-only purchases are the standard Roblox levers - avoid pay-to-win given the game is skill/timing-based. This is a product decision to make with Gary, not a technical one.</p>
+  </div>
+
+  <div class="card">
+    <p class="card-headline">Progression</p>
+    <p>Currently none - no leveling, unlocks, or persistence at all (deliberately deferred, see <code>okf/open-questions.md</code>). Retrofitting this later will likely reshape the match-end event flow, so it's worth deciding the shape before building much more UI around the current win/loss banner.</p>
+  </div>
+
+  <div class="card">
+    <p class="card-headline">Server size / scale</p>
+    <p>Currently a strict singleton - one table, one concurrent match, per server (<code>SeatManager</code>/<code>MatchManager</code> are module-level singletons). Supporting more tables or a real player cap needs an actual architecture change, not a config tweak. See <code>okf/open-questions.md</code>'s "standalone vs. hub" item.</p>
+  </div>
+
+  <div class="card">
+    <p class="card-headline">Room customization with in-game currency or Robux</p>
+    <p>An interesting fit given the hub's cell-block layout already exists in the scaffold (<code>Left_Cell_Blocks</code>, <code>Right_Cell_Blocks</code>) - could plausibly become player-ownable/customizable rooms. Undesigned beyond that observation.</p>
+  </div>
+
+  <details>
+    <summary>A few more ideas, not requested but seem relevant</summary>
+    <div class="details-body">
+      <p><b>Accessibility</b> - the entire scoring system is communicated purely through red/orange/white color-coding (zones, fists, momentum bar) with no secondary signal. Likely a real barrier for colorblind players.</p>
+      <p><b>Leaderboards / spectator mode / a bracket-style tournament format</b> - natural extensions once there's more than one table.</p>
+      <p><b>Basic analytics</b> (win rates, session length, match completion rate) - not urgent, but useful groundwork before any monetization or balance decisions get made for real.</p>
+    </div>
+  </details>
+</section>
+
+<section class="chapter" id="from-gary">
+  <h2 class="chapter-title">From Gary</h2>
+
+  <div class="callout cool">
+    <strong class="lbl">This page is AI-generated</strong>
+    <p>Both this page and <code>onboarding.md</code> were written by Claude Code, not hand-written. If something reads oddly or turns out inaccurate, that's why - flag it and it'll get fixed, don't treat it as gospel.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <p class="card-headline">Want to build pages like this one? Get <code>lavish-axi</code></p>
+    </div>
+    <p>This page was built with <code>lavish-axi</code> - a real, public CLI that turns an HTML file into a live browser review session an AI agent can poll for your annotations and feedback (that's how your comments just now made it back into this page).</p>
+    <pre class="code">npm install -g lavish-axi</pre>
+    <div class="meta"><b>Source:</b> <a href="https://github.com/kunchenguid/lavish-axi" target="_blank" rel="noopener">github.com/kunchenguid/lavish-axi</a></div>
+    <div class="meta">The extra guided workflow (playbooks, a default visual design system, review-loop discipline) I used comes from a curated skill definition layered on top of the raw CLI, which lives in Gary's own local setup, not the npm package itself. Ask him for the skill file directly if you want that same guided experience - or just read <code>lavish-axi</code>'s own <code>--help</code> output and GitHub README, which already cover the core review-loop workflow on their own.</div>
+  </div>
+
+  <div class="card">
+    <p>Welcome aboard. Start with <code>AGENTS.md</code>, then <code>okf/index.md</code> → <code>okf/status.md</code> → <code>okf/next-actions.md</code>, then come back to sections 5 and 6 here when you're ready to build.</p>
+  </div>
+</section>
+
+</main>
+</div>
+
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({
+    startOnLoad:true, theme:"base", securityLevel:"loose",
+    flowchart:{htmlLabels:true,curve:"basis",padding:14},
+    themeVariables:{primaryColor:"transparent",primaryBorderColor:"#2e6e76",lineColor:"#5b6672",
+      fontFamily:"-apple-system,'Avenir Next','Segoe UI',sans-serif",fontSize:"14px"}
+  });
+</script>
+<script>
+  function mark(form){const s=form.querySelector('.qstate');if(s){s.hidden=false;}}
+</script>
+</body>
+</html>

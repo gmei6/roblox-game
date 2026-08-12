@@ -20,11 +20,16 @@ internal-consistency pass on the deliverable first, before checking anything bel
   4. `lune run tests/SharedMath.test.lua` was actually run and reports "All checks
      passed successfully."
   5. If the change affects runtime behavior, not just structure - was a real Studio
-     test actually performed, and which specific item(s) of `FINAL-MVP-PLAN.md` §16
-     did it cover? A claim of "verified" that only ran the four checks above but
-     touches seat/physics/camera/timing behavior is incomplete.
+     test actually performed, and what specific, concrete observation did it report?
+     A claim of "verified" that only ran the four checks above but touches
+     seat/physics/camera/timing behavior is incomplete. (The old manual test
+     protocol lived in `FINAL-MVP-PLAN.md` §16, now retired and describing a
+     two-human design this project no longer builds - don't follow it as a
+     checklist; `okf/next-actions.md` has the current list of what still needs a
+     live pass.)
 - Past traps to check were not repeated (all found and fixed once already, in this
-  project's own history - see `FINAL-MVP-PLAN.md` §2 for the full account of each):
+  project's own history - see `okf/old/FINAL-MVP-PLAN.md` §2, frozen/historical,
+  for the full account of each):
   a `.lua` file named with an unrecognized Rojo suffix instead of `.server.lua`/
   `.client.lua`; a flat-array `UDim2`/`UDim` in the manifest instead of the explicit
   wrapper form; a `RemoteEvent` broadcast (`FireAllClients`) with no participant

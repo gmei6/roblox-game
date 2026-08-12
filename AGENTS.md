@@ -26,12 +26,15 @@
 ## Project Constitution
 
 - **What this project is:** A timing-based, server-authoritative arm wrestling mini-game for
-  Roblox, built with Rojo/Luau. Two players sit at a table, race a rotating dial against a
-  shared-seed target zone, and the server resolves click timing into momentum that decides the
-  match. Full architecture, design decisions, and rationale live in `FINAL-MVP-PLAN.md` at the
-  repo root - read it before making any change to the netcode, timing math, or DataModel
-  structure.
-- **Non-negotiable invariants** (see `FINAL-MVP-PLAN.md` §2 for the full reasoning behind each):
+  Roblox, built with Rojo/Luau. A player sits at a table and races a rotating dial against a
+  shared-seed target zone; the server resolves click timing into momentum against a scripted
+  bot opponent, which decides the match. Two-human PvP is deliberately out of scope for now
+  (see `okf/decisions/d-002-bot-only-matches-remove-pvp.md` and `okf/open-questions.md`'s
+  standalone-vs-hub item for when it returns). The original two-player design plan is preserved,
+  frozen and no longer maintained, at `okf/old/FINAL-MVP-PLAN.md` - read it for historical netcode
+  rationale, but current architecture/status/decisions live in `okf/` via the `edit-okf` skill.
+- **Non-negotiable invariants** (see `okf/old/FINAL-MVP-PLAN.md` §2 for the full historical
+  reasoning behind each, except where a later `okf/decisions/` entry has superseded it):
   - The server never trusts a client-reported angle or hit result - it only accepts a
     `rotationId` and independently reconstructs target angle, needle angle, and score.
   - `estimatedClickTime` is fed into `GetNeedleAngle` unclamped, on the continuous timeline.
@@ -45,8 +48,9 @@
     the bot") must be carried as its own explicit flag over the wire, never encoded into a shared
     numeric field.
   - `Seat.CanTouch = false` does not suppress Roblox's built-in auto-sit-on-touch; only
-    `Seat.Disabled = true` does (confirmed live in Studio). Both seats must keep both properties
-    set. Seating only ever happens through the `ProximityPrompt -> Seat:Sit()` path.
+    `Seat.Disabled = true` does (confirmed live in Studio). `Seat_Player2` - the only seat that
+    remains a real `Seat` since d-002 - must keep both properties set. Seating only ever happens
+    through the `ProximityPrompt -> Seat:Sit()` path.
   - `MatchManager`'s module-level match state is guarded by a per-match token
     (`CurrentMatchToken`) specifically because a fault-aborted match's coroutine can still be
     unwinding in the background when a new match starts on the same table. Any future change to
