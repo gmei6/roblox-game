@@ -37,6 +37,12 @@
       },
       "SeatManager": {
         "$path": "src/ServerScriptService/SeatManager.lua"
+      },
+      "PositionLowPolyShowcase": {
+        "$path": "src/ServerScriptService/PositionLowPolyShowcase.server.lua"
+      },
+      "HideAsylumFolders": {
+        "$path": "src/ServerScriptService/HideAsylumFolders.server.lua"
       }
     },
     "Workspace": {
@@ -365,11 +371,17 @@
     "Lighting": {
       "$properties": {
         "Ambient": [
-          0,
-          0,
-          0
+          0.5,
+          0.5,
+          0.5
         ],
-        "Brightness": 2,
+        "OutdoorAmbient": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "Brightness": 3,
+        "ClockTime": 14,
         "GlobalShadows": true,
         "Outlines": false,
         "Technology": "Future",
