@@ -48,11 +48,12 @@ check(
 -- that broke two separate rejected candidates: a click arriving just AFTER a
 -- rotation "ends" must resolve to a small angle just past 0, never get
 -- clamped/frozen at exactly 0.
+local rot = SharedMath.ROTATION_DURATION
 check("needle at t=0", SharedMath.GetNeedleAngle(100, 100), 0)
-checkAngleClose("needle at quarter rotation (0.3s)", SharedMath.GetNeedleAngle(100.3, 100), 90)
-checkAngleClose("needle at half rotation (0.6s)", SharedMath.GetNeedleAngle(100.6, 100), 180)
-checkAngleClose("needle at full rotation wrap (1.2s)", SharedMath.GetNeedleAngle(101.2, 100), 0)
-check("needle past rotation boundary is continuous", SharedMath.GetNeedleAngle(101.25, 100) > 0, true)
+checkAngleClose("needle at quarter rotation", SharedMath.GetNeedleAngle(100 + rot * 0.25, 100), 90)
+checkAngleClose("needle at half rotation", SharedMath.GetNeedleAngle(100 + rot * 0.5, 100), 180)
+checkAngleClose("needle at full rotation wrap", SharedMath.GetNeedleAngle(100 + rot, 100), 0)
+check("needle past rotation boundary is continuous", SharedMath.GetNeedleAngle(100 + rot + 0.05, 100) > 0, true)
 check("needle before start time returns 0", SharedMath.GetNeedleAngle(99.0, 100), 0)
 
 -- 3. Target Angle Determinism (only if the Random datatype is present in the
@@ -93,6 +94,72 @@ check(
     30
 )
 check("bot weights nil difficulty falls back to Medium", SharedMath.GetBotWeightsForDifficulty(nil)[1].weight, 30)
+check("bot burst Medium interval", SharedMath.GetBotBurstInterval(SharedMath.BOT_DIFFICULTY_MEDIUM), 3)
+check("bot burst Easy is slower than Medium", SharedMath.GetBotBurstInterval(SharedMath.BOT_DIFFICULTY_EASY) > 3, true)
+check("bot burst Hard is faster than Medium", SharedMath.GetBotBurstInterval(SharedMath.BOT_DIFFICULTY_HARD) < 3, true)
+check("bot burst on rotation 3 Medium", SharedMath.IsBotBurstRotation(3, SharedMath.BOT_DIFFICULTY_MEDIUM), true)
+check("bot idle on rotation 1 Medium", SharedMath.IsBotBurstRotation(1, SharedMath.BOT_DIFFICULTY_MEDIUM), false)
+check("bot idle on rotation 2 Medium", SharedMath.IsBotBurstRotation(2, SharedMath.BOT_DIFFICULTY_MEDIUM), false)
+
+-- 5. Streak window: orange drops, miss resets, closed orange cannot score GOOD
+local widths0 = SharedMath.GetZoneWidthsForStreak(0)
+check("streak 0 orange is full", widths0.orange, SharedMath.ZONE_WIDTH_ORANGE)
+check("streak 0 red is full", widths0.red, SharedMath.ZONE_WIDTH_RED)
+check("streak 0 white is full", widths0.white, SharedMath.ZONE_WIDTH_WHITE)
+local widthsRedMin = SharedMath.GetZoneWidthsForStreak(SharedMath.STREAK_ORANGE_DROP + SharedMath.STREAK_RED_TIGHTEN)
+check("late streak red is tightened", widthsRedMin.red, SharedMath.ZONE_WIDTH_RED_MIN)
+local widthsWhiteMin =
+    SharedMath.GetZoneWidthsForStreak(SharedMath.STREAK_ORANGE_DROP + SharedMath.STREAK_WHITE_TIGHTEN)
+check("late streak white is tightened", widthsWhiteMin.white, SharedMath.ZONE_WIDTH_WHITE_MIN)
+
+local widthsDrop = SharedMath.GetZoneWidthsForStreak(SharedMath.STREAK_ORANGE_DROP)
+check("streak at drop threshold removes orange", widthsDrop.orange, 0)
+
+check("white hit at streak 0", SharedMath.ScoreFromAngularDistance(0, 0), SharedMath.SCORE_PERFECT)
+check(
+    "red hit just outside white",
+    SharedMath.ScoreFromAngularDistance((SharedMath.ZONE_WIDTH_WHITE / 2) + 1, 0),
+    SharedMath.SCORE_RED
+)
+check(
+    "orange hit just outside red",
+    SharedMath.ScoreFromAngularDistance((SharedMath.ZONE_WIDTH_RED / 2) + 1, 0),
+    SharedMath.SCORE_GOOD
+)
+check(
+    "miss outside all fields",
+    SharedMath.ScoreFromAngularDistance((SharedMath.ZONE_WIDTH_ORANGE / 2) + 1, 0),
+    SharedMath.SCORE_MISS
+)
+check(
+    "orange hit becomes miss after orange is dropped",
+    SharedMath.ScoreFromAngularDistance((SharedMath.ZONE_WIDTH_RED / 2) + 1, SharedMath.STREAK_ORANGE_DROP),
+    SharedMath.SCORE_MISS
+)
+check("next streak on hit", SharedMath.NextStreak(2, SharedMath.SCORE_RED), 3)
+check("next streak on miss resets", SharedMath.NextStreak(4, SharedMath.SCORE_MISS), 0)
+check("next streak on skip resets", SharedMath.NextStreak(4, SharedMath.SCORE_SKIP), 0)
+check(
+    "clamp GOOD to miss when orange is closed",
+    SharedMath.ClampScoreToOpenZones(SharedMath.SCORE_GOOD, SharedMath.STREAK_ORANGE_DROP),
+    SharedMath.SCORE_MISS
+)
+check(
+    "clamp WHITE stays open",
+    SharedMath.ClampScoreToOpenZones(SharedMath.SCORE_PERFECT, SharedMath.STREAK_ORANGE_DROP),
+    SharedMath.SCORE_PERFECT
+)
+
+check("needle has not passed zone before the far edge", SharedMath.HasNeedlePassedZone(40, 10, 0), false)
+check("needle has passed zone after the far edge", SharedMath.HasNeedlePassedZone(56, 10, 0), true)
+check("wrap-around second pass is treated as passed", SharedMath.HasNeedlePassedZone(350, 0, 0), true)
+check(
+    "wrap-around click that shortest-arc would call perfect is a miss",
+    SharedMath.ScoreFromNeedle(350, 0, 0),
+    SharedMath.SCORE_MISS
+)
+check("first-pass perfect still scores", SharedMath.ScoreFromNeedle(0, 0, 0), SharedMath.SCORE_PERFECT)
+check("first-pass orange still scores", SharedMath.ScoreFromNeedle(40, 0, 0), SharedMath.SCORE_GOOD)
 
 if failures > 0 then
     print(string.format("\n%d check(s) failed", failures))

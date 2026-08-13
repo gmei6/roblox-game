@@ -46,6 +46,7 @@ local LocalPlayerRole = 0
 
 local LastClickScore = SharedMath.SCORE_SKIP
 local CurrentMomentum = 0
+local LocalStreak = 0
 
 local ACTION_BLOCK_JUMP = "ArmWrestleBlockJump"
 
@@ -58,43 +59,46 @@ local GREY_LINE = Color3.fromRGB(140, 140, 140)
 local BG_DARK = Color3.fromRGB(10, 10, 10)
 local TRACK_GREY = Color3.fromRGB(60, 60, 60)
 
--- Dial geometry, in the mockup's own units. Its `.dial-container` is 320px and its arcs
--- are `<circle r="45" stroke-width="10">` in a 100-unit viewBox, i.e. radius 144px and
--- band thickness 32px once scaled up.
+-- Dial geometry. Raster canvas stays 320 so EditableImage cost is unchanged; the
+-- on-screen DialFrame is larger, and the band sits closer to the rim so the needle
+-- travels more pixels before it hits a zone.
 local DIAL_RESOLUTION = 320
-local ARC_RADIUS = 144
-local ARC_THICKNESS = 32
--- Halos are drawn on an oversized canvas matching the Halo ImageLabel's 40px overhang,
--- so the soft outer falloff is not clipped at the dial's bounding box.
+local ARC_RADIUS = 150
+local ARC_THICKNESS = 20
+local DIAL_IDLE_SIZE = 400
+local DIAL_MATCH_SIZE = 560
+-- Halo canvas is a uniform scale of the dial canvas so the glow stays on the
+-- same radius as the coloured band at any DialFrame size.
 local HALO_RESOLUTION = 360
-local HALO_THICKNESS = 40
-local HALO_SOFTNESS = 10
+local HALO_SCALE = HALO_RESOLUTION / DIAL_RESOLUTION
+local HALO_THICKNESS = ARC_THICKNESS * HALO_SCALE + 12
+local HALO_SOFTNESS = 8
 local HALO_SWEEP_BLEED = 6
-local HALO_DURATION = 0.5
--- The miss band is decorative "you are approaching the zone" shading, exactly as the
--- mockup's long red arc is. It is NOT a scoring boundary: a miss is anything outside
--- ZONE_WIDTH_GOOD, which is what the server independently reconstructs.
-local MISS_SWEEP_DEGREES = 150
+local HALO_RADIUS = ARC_RADIUS * HALO_SCALE
+local HALO_DURATION = 0.55
+local HIT_FLASH_DURATION = 0.45
 local COUNTDOWN_HOLD = 0.5
+local HitFlashTokens: { [Instance]: number } = {}
+local HitCallout: TextLabel? = nil
 
 local ZONE_TIERS = {
     {
-        Frame = ZoneMiss,
-        Sweep = MISS_SWEEP_DEGREES,
-        Color = CRIMSON,
-        HaloColor = Color3.fromRGB(255, 50, 50),
-        Seed = 11,
-    },
-    {
         Frame = ZoneGood,
-        Sweep = SharedMath.ZONE_WIDTH_GOOD,
+        Sweep = SharedMath.ZONE_WIDTH_ORANGE,
         Color = BURNT_ORANGE,
         HaloColor = Color3.fromRGB(255, 120, 0),
         Seed = 23,
     },
     {
+        Frame = ZoneMiss,
+        Sweep = SharedMath.ZONE_WIDTH_RED,
+        Color = CRIMSON,
+        HaloColor = Color3.fromRGB(255, 50, 50),
+        Seed = 11,
+    },
+    {
         Frame = ZonePerfect,
-        Sweep = SharedMath.ZONE_WIDTH_PERFECT,
+        Sweep = SharedMath.ZONE_WIDTH_WHITE,
         Color = CHALK_WHITE,
         HaloColor = Color3.fromRGB(255, 255, 255),
         Seed = 37,
@@ -102,8 +106,11 @@ local ZONE_TIERS = {
 }
 
 local FistContent = nil
+local RingHalo: ImageLabel? = nil
 local HaloTokens: { [Instance]: number } = {}
 local CountdownToken = 0
+local InputByRotation: { [number]: number } = {}
+local NextHistoryRotation = 1
 
 -- Draws every shape the mockup needs that a Frame cannot be. Each shape degrades to the
 -- plain-Frame approximation baked into default.project.json if this client cannot create
@@ -142,9 +149,10 @@ local function BuildChalkArtwork()
         end
         arc.ImageContent = arcContent
 
+        halo.Size = UDim2.fromScale(HALO_SCALE, HALO_SCALE)
         local haloContent = ChalkShapes.CreateRingArc({
             Resolution = HALO_RESOLUTION,
-            Radius = ARC_RADIUS,
+            Radius = HALO_RADIUS,
             Thickness = HALO_THICKNESS,
             SweepDegrees = tier.Sweep + HALO_SWEEP_BLEED,
             Softness = HALO_SOFTNESS,
@@ -153,6 +161,37 @@ local function BuildChalkArtwork()
         })
         if haloContent ~= nil then
             halo.ImageContent = haloContent
+        end
+    end
+
+    if RingHalo == nil then
+        local existing = DialFrame:FindFirstChild("RingHalo")
+        if existing and existing:IsA("ImageLabel") then
+            RingHalo = existing
+        else
+            local halo = Instance.new("ImageLabel")
+            halo.Name = "RingHalo"
+            halo.AnchorPoint = Vector2.new(0.5, 0.5)
+            halo.Position = UDim2.fromScale(0.5, 0.5)
+            halo.BackgroundTransparency = 1
+            halo.Visible = false
+            halo.ZIndex = 5
+            halo.Parent = DialFrame
+            RingHalo = halo
+        end
+    end
+    if RingHalo then
+        RingHalo.Size = UDim2.fromScale(HALO_SCALE, HALO_SCALE)
+        local missHalo = ChalkShapes.CreateRingArc({
+            Resolution = HALO_RESOLUTION,
+            Radius = HALO_RADIUS,
+            Thickness = HALO_THICKNESS,
+            Color = GREY_LINE,
+            Alpha = 0.7,
+            Softness = HALO_SOFTNESS,
+        })
+        if missHalo ~= nil then
+            RingHalo.ImageContent = missHalo
         end
     end
 
@@ -184,13 +223,163 @@ end
 
 BuildChalkArtwork()
 
+local function EnsureNeedleTip()
+    if Needle:FindFirstChild("Tip") then
+        return
+    end
+    local tip = Instance.new("Frame")
+    tip.Name = "Tip"
+    tip.AnchorPoint = Vector2.new(0.5, 0.5)
+    local fromRimScale = 1 - (ARC_RADIUS / (DIAL_RESOLUTION / 2))
+    tip.Position = UDim2.fromScale(0.5, fromRimScale)
+    tip.Size = UDim2.fromOffset(10, 10)
+    tip.BackgroundColor3 = CHALK_WHITE
+    tip.BorderSizePixel = 0
+    tip.ZIndex = 31
+    tip.Parent = Needle
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0.5, 0)
+    corner.Parent = tip
+end
+
+EnsureNeedleTip()
+
+local function ApplyStreakZoneWidths(streak: number)
+    local widths = SharedMath.GetZoneWidthsForStreak(streak)
+    ZONE_TIERS[1].Sweep = widths.orange
+    ZONE_TIERS[2].Sweep = widths.red
+    ZONE_TIERS[3].Sweep = widths.white
+    ZoneGood.Visible = widths.orange > 0.5
+    BuildChalkArtwork()
+end
+
+local YouLabel: TextLabel? = nil
+local BotLabel: TextLabel? = nil
+local AdvantageStatus: TextLabel? = nil
+
+local function EnsureAdvantageHud()
+    if YouLabel and BotLabel and AdvantageStatus then
+        return
+    end
+
+    local function makeLabel(name: string, position: UDim2, anchor: Vector2): TextLabel
+        local existing = MomentumBarContainer:FindFirstChild(name)
+        if existing and existing:IsA("TextLabel") then
+            return existing
+        end
+        local label = Instance.new("TextLabel")
+        label.Name = name
+        label.Size = UDim2.fromOffset(80, 22)
+        label.AnchorPoint = anchor
+        label.Position = position
+        label.BackgroundTransparency = 1
+        label.Font = Enum.Font.GothamBold
+        label.TextScaled = true
+        label.TextColor3 = CHALK_WHITE
+        label.Parent = MomentumBarContainer
+        return label
+    end
+
+    YouLabel = makeLabel("YouLabel", UDim2.new(1, 0, 0, -4), Vector2.new(1, 1))
+    YouLabel.Text = "YOU"
+    YouLabel.ZIndex = 32
+    BotLabel = makeLabel("BotLabel", UDim2.fromOffset(0, -4), Vector2.new(0, 1))
+    BotLabel.Text = "BOT"
+    BotLabel.ZIndex = 32
+    AdvantageStatus = makeLabel("AdvantageStatus", UDim2.new(0.5, 0, 1, 8), Vector2.new(0.5, 0))
+    AdvantageStatus.Size = UDim2.fromOffset(280, 28)
+    AdvantageStatus.Text = "EVEN  0"
+    AdvantageStatus.TextColor3 = GREY_LINE
+    AdvantageStatus.ZIndex = 32
+
+    if not MomentumBarContainer:FindFirstChild("CenterNotch") then
+        local notch = Instance.new("Frame")
+        notch.Name = "CenterNotch"
+        notch.AnchorPoint = Vector2.new(0.5, 0.5)
+        notch.Position = UDim2.fromScale(0.5, 0.5)
+        notch.Size = UDim2.fromOffset(3, 36)
+        notch.BackgroundColor3 = CHALK_WHITE
+        notch.BorderSizePixel = 0
+        notch.ZIndex = 33
+        notch.Parent = MomentumBarContainer
+    end
+    MomentumBarFill.ZIndex = 31
+    MomentumBarContainer.ZIndex = 30
+end
+
+local function UpdateAdvantageStatus(myAdvantage: number)
+    EnsureAdvantageHud()
+    if not AdvantageStatus or not YouLabel or not BotLabel then
+        return
+    end
+    local magnitude = math.floor(math.abs(myAdvantage) + 0.5)
+    if myAdvantage > 0 then
+        AdvantageStatus.Text = "YOU WINNING  +" .. tostring(magnitude)
+        AdvantageStatus.TextColor3 = CHALK_WHITE
+        YouLabel.TextColor3 = CHALK_WHITE
+        BotLabel.TextColor3 = GREY_LINE
+    elseif myAdvantage < 0 then
+        AdvantageStatus.Text = "BOT WINNING  +" .. tostring(magnitude)
+        AdvantageStatus.TextColor3 = CRIMSON
+        YouLabel.TextColor3 = GREY_LINE
+        BotLabel.TextColor3 = CRIMSON
+    else
+        AdvantageStatus.Text = "EVEN  0"
+        AdvantageStatus.TextColor3 = GREY_LINE
+        YouLabel.TextColor3 = CHALK_WHITE
+        BotLabel.TextColor3 = CHALK_WHITE
+    end
+end
+
+local function SetHowToHintVisible(visible: boolean)
+    local hintGui = LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("HowToHint")
+    if hintGui and hintGui:IsA("ScreenGui") then
+        hintGui.Enabled = visible
+    end
+end
+
+local function EnterTable2DView(tablePosition: Vector3)
+    local veil = Gui:FindFirstChild("MatchVeil")
+    if not veil then
+        veil = Instance.new("Frame")
+        veil.Name = "MatchVeil"
+        veil.Size = UDim2.fromScale(1, 1)
+        veil.BackgroundColor3 = Color3.fromRGB(6, 6, 6)
+        veil.BackgroundTransparency = 0.25
+        veil.BorderSizePixel = 0
+        veil.ZIndex = 0
+        veil.Parent = Gui
+    end
+    veil.Visible = true
+    DialFrame.Size = UDim2.fromOffset(DIAL_MATCH_SIZE, DIAL_MATCH_SIZE)
+    Camera.CameraType = Enum.CameraType.Scriptable
+    Camera.CFrame = CFrame.lookAt(tablePosition + Vector3.new(8, 4, 0), tablePosition)
+end
+
+local function ExitTable2DView()
+    local veil = Gui:FindFirstChild("MatchVeil")
+    if veil and veil:IsA("GuiObject") then
+        veil.Visible = false
+    end
+    DialFrame.Size = UDim2.fromOffset(DIAL_IDLE_SIZE, DIAL_IDLE_SIZE)
+    Camera.CameraType = Enum.CameraType.Custom
+    if LocalPlayer.Character then
+        local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            Camera.CameraSubject = humanoid
+        end
+    end
+end
+
 local function ScoreColour(score: number): Color3
     if score == SharedMath.SCORE_PERFECT then
         return CHALK_WHITE
+    elseif score == SharedMath.SCORE_RED then
+        return CRIMSON
     elseif score == SharedMath.SCORE_GOOD then
         return BURNT_ORANGE
     end
-    return CRIMSON
+    return GREY_LINE
 end
 
 local function UpdateZoneVisuals(rotationId: number)
@@ -234,20 +423,85 @@ local function AppendFist(bannerFrame: Frame, score: number)
     fist.Parent = bannerFrame
 end
 
-local function TriggerHaloGlow(zoneFrame: Frame)
-    local halo = zoneFrame:FindFirstChild("Halo") :: GuiObject?
-    if halo == nil then
-        return
+local function EnsureHitCallout(): TextLabel
+    if HitCallout then
+        return HitCallout
     end
-    -- Token guard so a stale hide timer cannot black out a halo a newer click just lit.
+    local label = Instance.new("TextLabel")
+    label.Name = "HitCallout"
+    label.AnchorPoint = Vector2.new(0.5, 0.5)
+    label.Position = UDim2.fromScale(0.5, 0.5)
+    label.Size = UDim2.fromOffset(200, 56)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.GothamBold
+    label.TextScaled = true
+    label.Visible = false
+    label.ZIndex = 25
+    label.Parent = DialFrame
+    HitCallout = label
+    return label
+end
+
+local function FlashHitZone(zoneFrame: Frame, score: number)
+    local halo = zoneFrame:FindFirstChild("Halo") :: GuiObject?
+    if halo == nil and zoneFrame == DialFrame then
+        halo = RingHalo
+    end
     local token = (HaloTokens[zoneFrame] or 0) + 1
     HaloTokens[zoneFrame] = token
-    halo.Visible = true
+    if halo then
+        halo.Visible = true
+    end
+    local flashToken = (HitFlashTokens[zoneFrame] or 0) + 1
+    HitFlashTokens[zoneFrame] = flashToken
+
+    local callout = EnsureHitCallout()
+    if score == SharedMath.SCORE_PERFECT then
+        callout.Text = "PERFECT"
+    elseif score == SharedMath.SCORE_RED then
+        callout.Text = "STRONG"
+    elseif score == SharedMath.SCORE_GOOD then
+        callout.Text = "HIT"
+    else
+        callout.Text = "MISS"
+    end
+    callout.TextColor3 = ScoreColour(score)
+    callout.Visible = true
+
     task.delay(HALO_DURATION, function()
-        if HaloTokens[zoneFrame] == token then
+        if HaloTokens[zoneFrame] == token and halo then
             halo.Visible = false
         end
     end)
+    task.delay(HIT_FLASH_DURATION, function()
+        if HitFlashTokens[zoneFrame] == flashToken then
+            if HitCallout then
+                HitCallout.Visible = false
+            end
+        end
+    end)
+end
+
+local function PaintNeedle(color: Color3)
+    Needle.BackgroundColor3 = color
+    local tip = Needle:FindFirstChild("Tip")
+    if tip and tip:IsA("Frame") then
+        tip.BackgroundColor3 = color
+    end
+end
+
+local function ApplyLocalMiss(rotationId: number)
+    if InputByRotation[rotationId] ~= nil then
+        return
+    end
+    InputByRotation[rotationId] = SharedMath.SCORE_MISS
+    HasClickedThisRotation = true
+    LastClickScore = SharedMath.SCORE_MISS
+    LocalStreak = 0
+    ApplyStreakZoneWidths(0)
+    PaintNeedle(ScoreColour(SharedMath.SCORE_MISS))
+    FlashHitZone(DialFrame, SharedMath.SCORE_MISS)
+    AppendFist(TopBanner, SharedMath.SCORE_MISS)
 end
 
 RunService.RenderStepped:Connect(function()
@@ -278,10 +532,21 @@ RunService.RenderStepped:Connect(function()
     local currentRotationId = math.max(1, math.floor((now - StartTime) / SharedMath.ROTATION_DURATION) + 1)
 
     if currentRotationId ~= ActiveRenderRotationId then
+        if ActiveRenderRotationId >= 1 and not HasClickedThisRotation then
+            ApplyLocalMiss(ActiveRenderRotationId)
+        end
         ActiveRenderRotationId = currentRotationId
-        HasClickedThisRotation = false
-        Needle.BackgroundColor3 = CHALK_WHITE
+        HasClickedThisRotation = InputByRotation[currentRotationId] ~= nil
+        PaintNeedle(CHALK_WHITE)
         UpdateZoneVisuals(currentRotationId)
+    end
+
+    if not HasClickedThisRotation and ActiveRenderRotationId >= 1 and now >= StartTime then
+        local needleAngle = SharedMath.GetNeedleAngle(now, StartTime)
+        local targetAngle = SharedMath.GetTargetAngle(MasterSeed, ActiveRenderRotationId)
+        if SharedMath.HasNeedlePassedZone(needleAngle, targetAngle, LocalStreak) then
+            ApplyLocalMiss(ActiveRenderRotationId)
+        end
     end
 
     NeedleHolder.Rotation = SharedMath.GetNeedleAngle(now, StartTime)
@@ -300,39 +565,32 @@ local function ProcessClickInput()
     HasClickedThisRotation = true
 
     local clickRotId = math.floor((now - StartTime) / SharedMath.ROTATION_DURATION) + 1
+    if InputByRotation[clickRotId] ~= nil then
+        return
+    end
     local currentNeedle = SharedMath.GetNeedleAngle(now, StartTime)
     local targetAngle = SharedMath.GetTargetAngle(MasterSeed, clickRotId)
-    local angularDist = SharedMath.GetShortestAngularDistance(currentNeedle, targetAngle)
 
     local clickSound = SoundService:FindFirstChild("ClickSound") :: Sound?
 
-    if angularDist <= (SharedMath.ZONE_WIDTH_PERFECT / 2) then
-        Needle.BackgroundColor3 = CHALK_WHITE
-        LastClickScore = SharedMath.SCORE_PERFECT
-        TriggerHaloGlow(ZonePerfect)
-        if clickSound then
-            pcall(function()
-                clickSound:Play()
-            end)
-        end
-    elseif angularDist <= (SharedMath.ZONE_WIDTH_GOOD / 2) then
-        Needle.BackgroundColor3 = BURNT_ORANGE
-        LastClickScore = SharedMath.SCORE_GOOD
-        TriggerHaloGlow(ZoneGood)
-        if clickSound then
-            pcall(function()
-                clickSound:Play()
-            end)
-        end
+    LastClickScore = SharedMath.ScoreFromNeedle(currentNeedle, targetAngle, LocalStreak)
+    InputByRotation[clickRotId] = LastClickScore
+    PaintNeedle(ScoreColour(LastClickScore))
+    if LastClickScore == SharedMath.SCORE_PERFECT then
+        FlashHitZone(ZonePerfect, LastClickScore)
+    elseif LastClickScore == SharedMath.SCORE_RED then
+        FlashHitZone(ZoneMiss, LastClickScore)
+    elseif LastClickScore == SharedMath.SCORE_GOOD then
+        FlashHitZone(ZoneGood, LastClickScore)
     else
-        Needle.BackgroundColor3 = CRIMSON
-        LastClickScore = SharedMath.SCORE_MISS
-        TriggerHaloGlow(ZoneMiss)
-        if clickSound then
-            pcall(function()
-                clickSound:Play()
-            end)
-        end
+        FlashHitZone(DialFrame, LastClickScore)
+    end
+    LocalStreak = SharedMath.NextStreak(LocalStreak, LastClickScore)
+    ApplyStreakZoneWidths(LocalStreak)
+    if clickSound then
+        pcall(function()
+            clickSound:Play()
+        end)
     end
 
     AppendFist(TopBanner, LastClickScore)
@@ -366,8 +624,12 @@ SyncMatchStart.OnClientEvent:Connect(
         ActiveRenderRotationId = 0
         HasClickedThisRotation = false
         MatchActive = true
-        LastClickScore = SharedMath.SCORE_SKIP
+        LastClickScore = SharedMath.SCORE_MISS
         CurrentMomentum = 0
+        LocalStreak = 0
+        InputByRotation = {}
+        NextHistoryRotation = 1
+        ApplyStreakZoneWidths(0)
 
         -- GuiObject, not Frame/TextLabel: the fists are ImageLabels now, and this must
         -- keep skipping the UIListLayout/UIPadding that lay the banner out.
@@ -408,14 +670,15 @@ SyncMatchStart.OnClientEvent:Connect(
             BottomBanner.Visible = true
             MomentumBarFill.Size = UDim2.fromScale(0.5, 1)
             MomentumBarFill.BackgroundColor3 = GREY_LINE
+            EnsureAdvantageHud()
+            UpdateAdvantageStatus(0)
             EndMatchBanner.Visible = false
             -- Invalidate any pending dismiss timer from the previous match's "GO!".
             CountdownToken += 1
             HexagonCountdown.Visible = true
             CountdownLabel.Text = ""
-
-            Camera.CameraType = Enum.CameraType.Scriptable
-            Camera.CFrame = CFrame.lookAt(tablePosition + Vector3.new(0, 4, 6), tablePosition)
+            SetHowToHintVisible(false)
+            EnterTable2DView(tablePosition)
 
             ContextActionService:BindActionAtPriority(
                 ACTION_BLOCK_JUMP,
@@ -429,7 +692,7 @@ SyncMatchStart.OnClientEvent:Connect(
     end
 )
 
-SyncMomentum.OnClientEvent:Connect(function(newMomentum: number)
+SyncMomentum.OnClientEvent:Connect(function(newMomentum: number, p1Streak: any, p2Streak: any)
     local wrestleTable = Workspace:FindFirstChild("WrestleTable")
     if wrestleTable then
         local armJoint = wrestleTable:FindFirstChild("ArmJoint") :: BasePart?
@@ -454,19 +717,19 @@ SyncMomentum.OnClientEvent:Connect(function(newMomentum: number)
         else
             MomentumBarFill.BackgroundColor3 = GREY_LINE
         end
+        UpdateAdvantageStatus(myAdvantage)
     end
 
     if MatchActive and LocalPlayerRole > 0 then
         local deltaM = newMomentum - CurrentMomentum
-        local myScore = LastClickScore
-
-        -- If player didn't click this rotation, evaluate their score as SKIP
-        if not HasClickedThisRotation then
-            myScore = SharedMath.SCORE_SKIP
+        local myScore = InputByRotation[NextHistoryRotation]
+        if myScore == nil then
+            myScore = SharedMath.SCORE_MISS
             AppendFist(TopBanner, myScore)
+            InputByRotation[NextHistoryRotation] = myScore
         end
+        NextHistoryRotation += 1
 
-        -- p2Score = p1Score - deltaM
         local opponentScore = myScore - deltaM
         if LocalPlayerRole == 2 then
             opponentScore = myScore + deltaM
@@ -474,13 +737,18 @@ SyncMomentum.OnClientEvent:Connect(function(newMomentum: number)
 
         AppendFist(BottomBanner, opponentScore)
 
-        -- Reset LastClickScore for the next turn
-        LastClickScore = SharedMath.SCORE_SKIP
+        LastClickScore = SharedMath.SCORE_MISS
+        if LocalPlayerRole == 1 and typeof(p1Streak) == "number" then
+            LocalStreak = p1Streak
+        elseif LocalPlayerRole == 2 and typeof(p2Streak) == "number" then
+            LocalStreak = p2Streak
+        end
+        ApplyStreakZoneWidths(LocalStreak)
     end
     CurrentMomentum = newMomentum
 end)
 
-SyncMatchEnd.OnClientEvent:Connect(function(winnerId: number, isBotWinner: boolean)
+SyncMatchEnd.OnClientEvent:Connect(function(winnerId: number, isBotWinner: boolean, aborted: any)
     MatchActive = false
     DialFrame.Visible = false
     MomentumBarContainer.Visible = false
@@ -490,6 +758,20 @@ SyncMatchEnd.OnClientEvent:Connect(function(winnerId: number, isBotWinner: boole
     -- SyncMatchEnd:FireAllClients fires for every connected player, not just the two
     -- who sat at this table -- gate the banner the same way SyncMatchStart gates the
     -- dial, or every player on the server sees every match's result banner.
+    -- An abort is not a finished match: restore roam, do not show DRAW.
+    if aborted == true then
+        LocalPlayerRole = 0
+        ContextActionService:UnbindAction(ACTION_BLOCK_JUMP)
+        local wrestleTable = Workspace:FindFirstChild("WrestleTable")
+        if wrestleTable then
+            local armJoint = wrestleTable:FindFirstChild("ArmJoint") :: BasePart?
+            WrestleVisuals.ResetTilt(armJoint)
+        end
+        ExitTable2DView()
+        SetHowToHintVisible(true)
+        return
+    end
+
     if LocalPlayerRole > 0 then
         -- isBotWinner is checked BEFORE any winnerId comparison, and independently of
         -- it -- winnerId is never a bot sentinel (see MatchManager's SyncMatchEnd
@@ -523,13 +805,8 @@ SyncMatchEnd.OnClientEvent:Connect(function(winnerId: number, isBotWinner: boole
         WrestleVisuals.ResetTilt(armJoint)
     end
 
-    Camera.CameraType = Enum.CameraType.Custom
-    if LocalPlayer.Character then
-        local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            Camera.CameraSubject = humanoid
-        end
-    end
+    ExitTable2DView()
+    SetHowToHintVisible(true)
 
     task.delay(2.0, function()
         EndMatchBanner.Visible = false

@@ -54,6 +54,7 @@ local MatchMomentum = 0
 local TurnQueue: { [number]: { [number]: number } } = {}
 local ActivePlayer1: Player? = nil
 local IsMatchRunning = false
+local MatchAborted = false
 -- Guards the module-level state above from a dying RunMatch coroutine (still in its
 -- post-loop tail: computing the winner, firing SyncMatchEnd, then a 2s wait) writing
 -- over a NEWER match's state. SeatManager can re-enable the seat and start a new
@@ -62,6 +63,9 @@ local IsMatchRunning = false
 -- fire a network event re-checks its own token against the current one first.
 local CurrentMatchToken = 0
 
+local Player1Streak = 0
+local Player2Streak = 0
+
 local function EvaluateClickScore(player: Player, rotationId: number, recvTime: number): number
     local rawPing = player:GetNetworkPing()
     local oneWayLatency = math.clamp(rawPing / 2, 0, SharedMath.MAX_PING_COMPENSATION)
@@ -69,15 +73,8 @@ local function EvaluateClickScore(player: Player, rotationId: number, recvTime: 
 
     local targetAngle = SharedMath.GetTargetAngle(MasterSeed, rotationId)
     local needleAngle = SharedMath.GetNeedleAngle(estimatedClickTime, MatchStartTime)
-    local angularDistance = SharedMath.GetShortestAngularDistance(needleAngle, targetAngle)
 
-    if angularDistance <= (SharedMath.ZONE_WIDTH_PERFECT / 2) then
-        return SharedMath.SCORE_PERFECT
-    elseif angularDistance <= (SharedMath.ZONE_WIDTH_GOOD / 2) then
-        return SharedMath.SCORE_GOOD
-    else
-        return SharedMath.SCORE_MISS
-    end
+    return SharedMath.ScoreFromNeedle(needleAngle, targetAngle, Player1Streak)
 end
 
 SubmitClick.OnServerEvent:Connect(function(player: Player, rotationId: any)
@@ -113,6 +110,7 @@ SubmitClick.OnServerEvent:Connect(function(player: Player, rotationId: any)
 end)
 
 function MatchManager.AbortMatch()
+    MatchAborted = true
     IsMatchRunning = false
 end
 
@@ -122,10 +120,13 @@ function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, table
 
     ActivePlayer1 = humanPlayer
     MatchMomentum = 0
+    Player1Streak = 0
+    Player2Streak = 0
     CurrentRotationId = 1
     MasterSeed = Random.new():NextInteger(1, 1000000)
     TurnQueue = {}
     IsMatchRunning = true
+    MatchAborted = false
 
     MatchStartTime = Workspace:GetServerTimeNow() + 3.0
     SyncMatchStart:FireAllClients(MatchStartTime, MasterSeed, humanPlayer.UserId, BOT_USER_ID, true, tablePos)
@@ -144,13 +145,19 @@ function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, table
         end
 
         local queue = TurnQueue[CurrentRotationId] or {}
-        local p1Score = queue[humanPlayer.UserId] or SharedMath.SCORE_SKIP
-        local p2Score = BotDecideScore(botDifficulty)
+        local p1Score = queue[humanPlayer.UserId] or SharedMath.SCORE_MISS
+        local p2Score = SharedMath.SCORE_IDLE
+        if SharedMath.IsBotBurstRotation(CurrentRotationId, botDifficulty) then
+            p2Score = SharedMath.ClampScoreToOpenZones(BotDecideScore(botDifficulty), Player2Streak)
+            Player2Streak = SharedMath.NextStreak(Player2Streak, p2Score)
+        end
+
+        Player1Streak = SharedMath.NextStreak(Player1Streak, p1Score)
 
         local deltaM = p1Score - p2Score
         MatchMomentum = math.clamp(MatchMomentum + deltaM, SharedMath.MIN_MOMENTUM, SharedMath.MAX_MOMENTUM)
 
-        SyncMomentum:FireAllClients(MatchMomentum)
+        SyncMomentum:FireAllClients(MatchMomentum, Player1Streak, Player2Streak)
         TurnQueue[CurrentRotationId] = nil
 
         if
@@ -169,6 +176,14 @@ function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, table
         return
     end
 
+    if MatchAborted then
+        SyncMatchEnd:FireAllClients(0, false, true)
+        IsMatchRunning = false
+        ActivePlayer1 = nil
+        TurnQueue = {}
+        return
+    end
+
     -- winnerId is either the human's UserId or 0 (draw / bot win) -- never BOT_USER_ID.
     -- isBotWinner is the sole signal for "the bot won"; clients must check it before
     -- ever comparing winnerId to their own UserId (see the module-level comment above
@@ -181,7 +196,7 @@ function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, table
         isBotWinner = true
     end
 
-    SyncMatchEnd:FireAllClients(winnerId, isBotWinner)
+    SyncMatchEnd:FireAllClients(winnerId, isBotWinner, false)
     task.wait(2.0) -- Allow time for the end-match banner to render before unseating
 
     if myToken ~= CurrentMatchToken then
