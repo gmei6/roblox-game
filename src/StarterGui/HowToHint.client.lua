@@ -21,5 +21,5 @@ label.TextStrokeTransparency = 0.4
 label.Font = Enum.Font.GothamBold
 label.TextScaled = true
 label.Text =
-    "Sit (E), pick a bot, then Space or click as the needle hits the ring. One pass only: waiting a full spin is a miss. White is strongest."
+    "Sit (E), pick a bot. GOOD is orange, GREAT is red, PERFECT is white. Windows shrink and the needle speeds up on hits. After 3 clean exchanges GOOD drops; after 6 only 8° PERFECT remains."
 label.Parent = gui

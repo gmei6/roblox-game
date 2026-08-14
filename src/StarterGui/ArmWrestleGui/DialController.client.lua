@@ -45,8 +45,13 @@ local HasClickedThisRotation = false
 local LocalPlayerRole = 0
 
 local LastClickScore = SharedMath.SCORE_SKIP
-local CurrentMomentum = 0
 local LocalStreak = 0
+local LocalBotStreak = 0
+local FrozenP1Streak = 0
+local FrozenP2Streak = 0
+local RotationStartTime = 0
+local RotationDuration = SharedMath.ROTATION_DURATION
+local WinMargin = SharedMath.WIN_MARGIN_MEDIUM
 
 local ACTION_BLOCK_JUMP = "ArmWrestleBlockJump"
 
@@ -93,7 +98,7 @@ local ZONE_TIERS = {
         Frame = ZoneMiss,
         Sweep = SharedMath.ZONE_WIDTH_RED,
         Color = CRIMSON,
-        HaloColor = Color3.fromRGB(255, 50, 50),
+        HaloColor = Color3.fromRGB(255, 32, 32),
         Seed = 11,
     },
     {
@@ -244,12 +249,14 @@ end
 
 EnsureNeedleTip()
 
-local function ApplyStreakZoneWidths(streak: number)
-    local widths = SharedMath.GetZoneWidthsForStreak(streak)
+local function ApplyStreakZoneWidths(p1Streak: number, p2Streak: number?)
+    local widths = SharedMath.GetZoneWidthsForStreak(p1Streak, p2Streak)
     ZONE_TIERS[1].Sweep = widths.orange
     ZONE_TIERS[2].Sweep = widths.red
     ZONE_TIERS[3].Sweep = widths.white
     ZoneGood.Visible = widths.orange > 0.5
+    ZoneMiss.Visible = widths.red > 0.5
+    ZonePerfect.Visible = widths.white > 0.5
     BuildChalkArtwork()
 end
 
@@ -287,7 +294,7 @@ local function EnsureAdvantageHud()
     BotLabel.Text = "BOT"
     BotLabel.ZIndex = 32
     AdvantageStatus = makeLabel("AdvantageStatus", UDim2.new(0.5, 0, 1, 8), Vector2.new(0.5, 0))
-    AdvantageStatus.Size = UDim2.fromOffset(280, 28)
+    AdvantageStatus.Size = UDim2.fromOffset(360, 28)
     AdvantageStatus.Text = "EVEN  0"
     AdvantageStatus.TextColor3 = GREY_LINE
     AdvantageStatus.ZIndex = 32
@@ -312,19 +319,20 @@ local function UpdateAdvantageStatus(myAdvantage: number)
     if not AdvantageStatus or not YouLabel or not BotLabel then
         return
     end
+    local goal = "  FIRST TO " .. tostring(WinMargin)
     local magnitude = math.floor(math.abs(myAdvantage) + 0.5)
     if myAdvantage > 0 then
-        AdvantageStatus.Text = "YOU WINNING  +" .. tostring(magnitude)
+        AdvantageStatus.Text = "YOU  +" .. tostring(magnitude) .. goal
         AdvantageStatus.TextColor3 = CHALK_WHITE
         YouLabel.TextColor3 = CHALK_WHITE
         BotLabel.TextColor3 = GREY_LINE
     elseif myAdvantage < 0 then
-        AdvantageStatus.Text = "BOT WINNING  +" .. tostring(magnitude)
+        AdvantageStatus.Text = "BOT  +" .. tostring(magnitude) .. goal
         AdvantageStatus.TextColor3 = CRIMSON
         YouLabel.TextColor3 = GREY_LINE
         BotLabel.TextColor3 = CRIMSON
     else
-        AdvantageStatus.Text = "EVEN  0"
+        AdvantageStatus.Text = "EVEN  0" .. goal
         AdvantageStatus.TextColor3 = GREY_LINE
         YouLabel.TextColor3 = CHALK_WHITE
         BotLabel.TextColor3 = CHALK_WHITE
@@ -374,7 +382,7 @@ end
 local function ScoreColour(score: number): Color3
     if score == SharedMath.SCORE_PERFECT then
         return CHALK_WHITE
-    elseif score == SharedMath.SCORE_RED then
+    elseif score == SharedMath.SCORE_GREAT then
         return CRIMSON
     elseif score == SharedMath.SCORE_GOOD then
         return BURNT_ORANGE
@@ -458,10 +466,10 @@ local function FlashHitZone(zoneFrame: Frame, score: number)
     local callout = EnsureHitCallout()
     if score == SharedMath.SCORE_PERFECT then
         callout.Text = "PERFECT"
-    elseif score == SharedMath.SCORE_RED then
-        callout.Text = "STRONG"
+    elseif score == SharedMath.SCORE_GREAT then
+        callout.Text = "GREAT"
     elseif score == SharedMath.SCORE_GOOD then
-        callout.Text = "HIT"
+        callout.Text = "GOOD"
     else
         callout.Text = "MISS"
     end
@@ -498,7 +506,10 @@ local function ApplyLocalMiss(rotationId: number)
     HasClickedThisRotation = true
     LastClickScore = SharedMath.SCORE_MISS
     LocalStreak = 0
-    ApplyStreakZoneWidths(0)
+    LocalBotStreak = 0
+    FrozenP1Streak = 0
+    FrozenP2Streak = 0
+    ApplyStreakZoneWidths(0, 0)
     PaintNeedle(ScoreColour(SharedMath.SCORE_MISS))
     FlashHitZone(DialFrame, SharedMath.SCORE_MISS)
     AppendFist(TopBanner, SharedMath.SCORE_MISS)
@@ -529,27 +540,43 @@ RunService.RenderStepped:Connect(function()
         end)
     end
 
-    local currentRotationId = math.max(1, math.floor((now - StartTime) / SharedMath.ROTATION_DURATION) + 1)
-
-    if currentRotationId ~= ActiveRenderRotationId then
-        if ActiveRenderRotationId >= 1 and not HasClickedThisRotation then
-            ApplyLocalMiss(ActiveRenderRotationId)
-        end
-        ActiveRenderRotationId = currentRotationId
-        HasClickedThisRotation = InputByRotation[currentRotationId] ~= nil
+    if ActiveRenderRotationId < 1 then
+        ActiveRenderRotationId = 1
+        RotationStartTime = StartTime
+        FrozenP1Streak = LocalStreak
+        FrozenP2Streak = LocalBotStreak
+        RotationDuration = SharedMath.GetRotationDuration(FrozenP1Streak)
+        HasClickedThisRotation = InputByRotation[1] ~= nil
         PaintNeedle(CHALK_WHITE)
-        UpdateZoneVisuals(currentRotationId)
+        UpdateZoneVisuals(1)
+        ApplyStreakZoneWidths(FrozenP1Streak, FrozenP2Streak)
     end
 
-    if not HasClickedThisRotation and ActiveRenderRotationId >= 1 and now >= StartTime then
-        local needleAngle = SharedMath.GetNeedleAngle(now, StartTime)
+    RotationDuration = SharedMath.GetRotationDuration(FrozenP1Streak)
+    while now >= RotationStartTime + RotationDuration do
+        if not HasClickedThisRotation then
+            ApplyLocalMiss(ActiveRenderRotationId)
+        end
+        RotationStartTime += RotationDuration
+        ActiveRenderRotationId += 1
+        FrozenP1Streak = LocalStreak
+        FrozenP2Streak = LocalBotStreak
+        RotationDuration = SharedMath.GetRotationDuration(FrozenP1Streak)
+        HasClickedThisRotation = InputByRotation[ActiveRenderRotationId] ~= nil
+        PaintNeedle(CHALK_WHITE)
+        UpdateZoneVisuals(ActiveRenderRotationId)
+        ApplyStreakZoneWidths(FrozenP1Streak, FrozenP2Streak)
+    end
+
+    if not HasClickedThisRotation and ActiveRenderRotationId >= 1 then
+        local needleAngle = SharedMath.GetNeedleAngle(now, RotationStartTime, RotationDuration)
         local targetAngle = SharedMath.GetTargetAngle(MasterSeed, ActiveRenderRotationId)
-        if SharedMath.HasNeedlePassedZone(needleAngle, targetAngle, LocalStreak) then
+        if SharedMath.HasNeedlePassedZone(needleAngle, targetAngle, FrozenP1Streak, FrozenP2Streak) then
             ApplyLocalMiss(ActiveRenderRotationId)
         end
     end
 
-    NeedleHolder.Rotation = SharedMath.GetNeedleAngle(now, StartTime)
+    NeedleHolder.Rotation = SharedMath.GetNeedleAngle(now, RotationStartTime, RotationDuration)
 end)
 
 local function ProcessClickInput()
@@ -564,21 +591,24 @@ local function ProcessClickInput()
 
     HasClickedThisRotation = true
 
-    local clickRotId = math.floor((now - StartTime) / SharedMath.ROTATION_DURATION) + 1
+    local clickRotId = ActiveRenderRotationId
+    if clickRotId < 1 then
+        return
+    end
     if InputByRotation[clickRotId] ~= nil then
         return
     end
-    local currentNeedle = SharedMath.GetNeedleAngle(now, StartTime)
+    local currentNeedle = SharedMath.GetNeedleAngle(now, RotationStartTime, RotationDuration)
     local targetAngle = SharedMath.GetTargetAngle(MasterSeed, clickRotId)
 
     local clickSound = SoundService:FindFirstChild("ClickSound") :: Sound?
 
-    LastClickScore = SharedMath.ScoreFromNeedle(currentNeedle, targetAngle, LocalStreak)
+    LastClickScore = SharedMath.ScoreFromNeedle(currentNeedle, targetAngle, FrozenP1Streak, FrozenP2Streak)
     InputByRotation[clickRotId] = LastClickScore
     PaintNeedle(ScoreColour(LastClickScore))
     if LastClickScore == SharedMath.SCORE_PERFECT then
         FlashHitZone(ZonePerfect, LastClickScore)
-    elseif LastClickScore == SharedMath.SCORE_RED then
+    elseif LastClickScore == SharedMath.SCORE_GREAT then
         FlashHitZone(ZoneMiss, LastClickScore)
     elseif LastClickScore == SharedMath.SCORE_GOOD then
         FlashHitZone(ZoneGood, LastClickScore)
@@ -586,7 +616,7 @@ local function ProcessClickInput()
         FlashHitZone(DialFrame, LastClickScore)
     end
     LocalStreak = SharedMath.NextStreak(LocalStreak, LastClickScore)
-    ApplyStreakZoneWidths(LocalStreak)
+    ApplyStreakZoneWidths(LocalStreak, LocalBotStreak)
     if clickSound then
         pcall(function()
             clickSound:Play()
@@ -618,18 +648,35 @@ end
 UserInputService.InputBegan:Connect(OnInputBegan)
 
 SyncMatchStart.OnClientEvent:Connect(
-    function(startTime: number, seed: number, p1Id: number, p2Id: number, isBotMatch: boolean, tablePosition: Vector3)
+    function(
+        startTime: number,
+        seed: number,
+        p1Id: number,
+        p2Id: number,
+        isBotMatch: boolean,
+        tablePosition: Vector3,
+        winMargin: any
+    )
         StartTime = startTime
         MasterSeed = seed
+        if typeof(winMargin) == "number" and winMargin > 0 then
+            WinMargin = winMargin
+        else
+            WinMargin = SharedMath.WIN_MARGIN_MEDIUM
+        end
         ActiveRenderRotationId = 0
         HasClickedThisRotation = false
         MatchActive = true
         LastClickScore = SharedMath.SCORE_MISS
-        CurrentMomentum = 0
         LocalStreak = 0
+        LocalBotStreak = 0
+        FrozenP1Streak = 0
+        FrozenP2Streak = 0
+        RotationStartTime = startTime
+        RotationDuration = SharedMath.GetRotationDuration(0)
         InputByRotation = {}
         NextHistoryRotation = 1
-        ApplyStreakZoneWidths(0)
+        ApplyStreakZoneWidths(0, 0)
 
         -- GuiObject, not Frame/TextLabel: the fists are ImageLabels now, and this must
         -- keep skipping the UIListLayout/UIPadding that lay the banner out.
@@ -692,61 +739,75 @@ SyncMatchStart.OnClientEvent:Connect(
     end
 )
 
-SyncMomentum.OnClientEvent:Connect(function(newMomentum: number, p1Streak: any, p2Streak: any)
-    local wrestleTable = Workspace:FindFirstChild("WrestleTable")
-    if wrestleTable then
-        local armJoint = wrestleTable:FindFirstChild("ArmJoint") :: BasePart?
-        WrestleVisuals.ApplyMomentumTilt(armJoint, newMomentum)
+SyncMomentum.OnClientEvent:Connect(
+    function(newMomentum: number, p1Streak: any, p2Streak: any, p1Score: any, p2Score: any)
+        local wrestleTable = Workspace:FindFirstChild("WrestleTable")
+        if wrestleTable then
+            local armJoint = wrestleTable:FindFirstChild("ArmJoint") :: BasePart?
+            WrestleVisuals.ApplyMomentumTilt(armJoint, newMomentum, WinMargin)
+        end
+
+        if MomentumBarFill then
+            local span = math.max(WinMargin * 2, 2)
+            local fillRatio = 0.5 + (newMomentum / span)
+            MomentumBarFill.Size = UDim2.fromScale(math.clamp(fillRatio, 0, 1), 1)
+
+            local myAdvantage = 0
+            if LocalPlayerRole == 1 then
+                myAdvantage = newMomentum
+            elseif LocalPlayerRole == 2 then
+                myAdvantage = -newMomentum
+            end
+
+            if myAdvantage > 0 then
+                MomentumBarFill.BackgroundColor3 = CHALK_WHITE
+            elseif myAdvantage < 0 then
+                MomentumBarFill.BackgroundColor3 = CRIMSON
+            else
+                MomentumBarFill.BackgroundColor3 = GREY_LINE
+            end
+            UpdateAdvantageStatus(myAdvantage)
+        end
+
+        if MatchActive and LocalPlayerRole > 0 then
+            local myScore = InputByRotation[NextHistoryRotation]
+            if myScore == nil then
+                myScore = SharedMath.SCORE_MISS
+                AppendFist(TopBanner, myScore)
+                InputByRotation[NextHistoryRotation] = myScore
+            end
+            NextHistoryRotation += 1
+
+            local opponentScore = p2Score
+            if LocalPlayerRole == 2 then
+                opponentScore = p1Score
+            end
+            if typeof(opponentScore) ~= "number" then
+                opponentScore = SharedMath.SCORE_MISS
+            end
+
+            AppendFist(BottomBanner, opponentScore)
+
+            LastClickScore = SharedMath.SCORE_MISS
+            if LocalPlayerRole == 1 then
+                if typeof(p1Streak) == "number" then
+                    LocalStreak = p1Streak
+                end
+                if typeof(p2Streak) == "number" then
+                    LocalBotStreak = p2Streak
+                end
+            elseif LocalPlayerRole == 2 then
+                if typeof(p2Streak) == "number" then
+                    LocalStreak = p2Streak
+                end
+                if typeof(p1Streak) == "number" then
+                    LocalBotStreak = p1Streak
+                end
+            end
+            ApplyStreakZoneWidths(LocalStreak, LocalBotStreak)
+        end
     end
-
-    if MomentumBarFill then
-        local fillRatio = 0.5 + (newMomentum / (SharedMath.MAX_MOMENTUM * 2))
-        MomentumBarFill.Size = UDim2.fromScale(math.clamp(fillRatio, 0, 1), 1)
-
-        local myAdvantage = 0
-        if LocalPlayerRole == 1 then
-            myAdvantage = newMomentum
-        elseif LocalPlayerRole == 2 then
-            myAdvantage = -newMomentum
-        end
-
-        if myAdvantage > 0 then
-            MomentumBarFill.BackgroundColor3 = CHALK_WHITE
-        elseif myAdvantage < 0 then
-            MomentumBarFill.BackgroundColor3 = CRIMSON
-        else
-            MomentumBarFill.BackgroundColor3 = GREY_LINE
-        end
-        UpdateAdvantageStatus(myAdvantage)
-    end
-
-    if MatchActive and LocalPlayerRole > 0 then
-        local deltaM = newMomentum - CurrentMomentum
-        local myScore = InputByRotation[NextHistoryRotation]
-        if myScore == nil then
-            myScore = SharedMath.SCORE_MISS
-            AppendFist(TopBanner, myScore)
-            InputByRotation[NextHistoryRotation] = myScore
-        end
-        NextHistoryRotation += 1
-
-        local opponentScore = myScore - deltaM
-        if LocalPlayerRole == 2 then
-            opponentScore = myScore + deltaM
-        end
-
-        AppendFist(BottomBanner, opponentScore)
-
-        LastClickScore = SharedMath.SCORE_MISS
-        if LocalPlayerRole == 1 and typeof(p1Streak) == "number" then
-            LocalStreak = p1Streak
-        elseif LocalPlayerRole == 2 and typeof(p2Streak) == "number" then
-            LocalStreak = p2Streak
-        end
-        ApplyStreakZoneWidths(LocalStreak)
-    end
-    CurrentMomentum = newMomentum
-end)
+)
 
 SyncMatchEnd.OnClientEvent:Connect(function(winnerId: number, isBotWinner: boolean, aborted: any)
     MatchActive = false

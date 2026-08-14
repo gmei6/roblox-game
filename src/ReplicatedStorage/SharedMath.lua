@@ -4,22 +4,37 @@
 local SharedMath = {}
 
 -- Global Pacing & Timeline Constants
-SharedMath.ROTATION_DURATION = 1.6 -- Seconds per full 360-degree sweep (225 deg/sec)
+SharedMath.ROTATION_DURATION = 1.6 -- Seconds per full 360-degree sweep at streak 0
+SharedMath.ROTATION_DURATION_MIN = 0.72
+SharedMath.HIT_SPEED_FACTOR = 0.88 -- each non-miss multiplies remaining duration
 SharedMath.NEEDLE_SPEED = 360.0 / SharedMath.ROTATION_DURATION
-SharedMath.MAX_MOMENTUM = 100
-SharedMath.MIN_MOMENTUM = -100
+SharedMath.MAX_MOMENTUM = 5
+SharedMath.MIN_MOMENTUM = -5
 SharedMath.MAX_PING_COMPENSATION = 0.25 -- Maximum one-way latency offset allowed (seconds)
 SharedMath.PING_BUFFER = 0.30 -- Server batch processing delay post-rotation (seconds)
 SharedMath.JITTER_TOLERANCE = 0.15 -- Permissible timing variance window (seconds)
 SharedMath.MAX_MATCH_ROTATIONS = 25 -- Hard cap on match length
 
--- Action Weight Matrix
-SharedMath.SCORE_PERFECT = 30 -- white inner field
-SharedMath.SCORE_RED = 20 -- red middle field
-SharedMath.SCORE_GOOD = 12 -- orange outer field
-SharedMath.SCORE_MISS = -20
-SharedMath.SCORE_SKIP = -20 -- Hesitation penalty for zero input (equal to miss)
-SharedMath.SCORE_IDLE = 0 -- Bot rest turns: no momentum change from the bot
+-- Hit ranks for punch-for-punch compares. Higher rank wins the exchange by 1.
+-- A miss is a two-point swing: misser -1, opponent +1.
+SharedMath.SCORE_PERFECT = 3
+SharedMath.SCORE_GREAT = 2
+SharedMath.SCORE_RED = SharedMath.SCORE_GREAT -- legacy alias for the middle field
+SharedMath.SCORE_GOOD = 1
+SharedMath.SCORE_MISS = 0
+SharedMath.SCORE_SKIP = 0 -- no input is a miss
+SharedMath.SCORE_IDLE = 0
+
+SharedMath.WIN_MARGIN_EASY = 1
+SharedMath.WIN_MARGIN_MEDIUM = 3
+SharedMath.WIN_MARGIN_HARD = 5
+SharedMath.BOT_DIFFICULTY_EASY = "Easy"
+SharedMath.BOT_DIFFICULTY_MEDIUM = "Medium"
+SharedMath.BOT_DIFFICULTY_HARD = "Hard"
+
+-- Next window: 50/50 clockwise vs counterclockwise, then uniform in that span.
+SharedMath.TARGET_STEP_CW = 90
+SharedMath.TARGET_STEP_CCW = 45
 
 -- Bot only shoves on these rotation intervals (1-based). Between them the bot
 -- is idle so advantage does not drip away at a constant rate.
@@ -27,41 +42,108 @@ SharedMath.BOT_BURST_INTERVAL_EASY = 4
 SharedMath.BOT_BURST_INTERVAL_MEDIUM = 3
 SharedMath.BOT_BURST_INTERVAL_HARD = 2
 
--- Nested target-zone arc widths (degrees), Outlast-style: orange outside, red
--- middle, white inside. Orange is dropped as a player's hit streak grows.
-SharedMath.ZONE_WIDTH_ORANGE = 90.0
-SharedMath.ZONE_WIDTH_RED = 50.0
-SharedMath.ZONE_WIDTH_WHITE = 20.0
--- Legacy aliases used by older UI/tests: good = orange, perfect = white.
+-- Nested target-zone arc widths (degrees). GOOD (orange) starts at 1/6 of the
+-- circle. GREAT is red, PERFECT is white. Both-player clean streaks drop GOOD
+-- at 3 and GREAT at 6, leaving an 8-degree PERFECT.
+SharedMath.ZONE_WIDTH_ORANGE = 60.0
+SharedMath.ZONE_WIDTH_RED = 36.0
+SharedMath.ZONE_WIDTH_WHITE = 18.0
 SharedMath.ZONE_WIDTH_GOOD = SharedMath.ZONE_WIDTH_ORANGE
 SharedMath.ZONE_WIDTH_PERFECT = SharedMath.ZONE_WIDTH_WHITE
--- Consecutive hits before the orange outer field is fully gone.
-SharedMath.STREAK_ORANGE_DROP = 3
--- After orange is gone, red shrinks toward this floor (degrees).
-SharedMath.ZONE_WIDTH_RED_MIN = 24.0
+SharedMath.STREAK_DROP_GOOD = 3
+SharedMath.STREAK_DROP_GREAT = 6
+SharedMath.ZONE_WIDTH_WHITE_MIN = 8.0
+SharedMath.STREAK_ORANGE_DROP = SharedMath.STREAK_DROP_GOOD
+SharedMath.ZONE_WIDTH_RED_MIN = 12.0
 SharedMath.STREAK_RED_TIGHTEN = 3
--- White also tightens, but never closes.
-SharedMath.ZONE_WIDTH_WHITE_MIN = 12.0
-SharedMath.STREAK_WHITE_TIGHTEN = 4
+SharedMath.STREAK_WHITE_TIGHTEN = 6
 
-function SharedMath.GetZoneWidthsForStreak(streak: number)
-    local safeStreak = math.max(0, math.floor(streak))
-    local orangeDrop = math.clamp(safeStreak / SharedMath.STREAK_ORANGE_DROP, 0, 1)
-    local redT = math.clamp((safeStreak - SharedMath.STREAK_ORANGE_DROP) / SharedMath.STREAK_RED_TIGHTEN, 0, 1)
-    local whiteT = math.clamp((safeStreak - SharedMath.STREAK_ORANGE_DROP) / SharedMath.STREAK_WHITE_TIGHTEN, 0, 1)
-    return {
-        orange = SharedMath.ZONE_WIDTH_ORANGE * (1 - orangeDrop),
-        red = SharedMath.ZONE_WIDTH_RED + (SharedMath.ZONE_WIDTH_RED_MIN - SharedMath.ZONE_WIDTH_RED) * redT,
-        white = SharedMath.ZONE_WIDTH_WHITE + (SharedMath.ZONE_WIDTH_WHITE_MIN - SharedMath.ZONE_WIDTH_WHITE) * whiteT,
-    }
+local function lerp(a: number, b: number, t: number): number
+    return a + (b - a) * math.clamp(t, 0, 1)
+end
+
+function SharedMath.GetRotationDuration(hitStreak: number): number
+    local safeStreak = math.max(0, math.floor(hitStreak))
+    local duration = SharedMath.ROTATION_DURATION * (SharedMath.HIT_SPEED_FACTOR ^ safeStreak)
+    return math.max(SharedMath.ROTATION_DURATION_MIN, duration)
+end
+
+function SharedMath.GetZoneWidthsForStreak(
+    p1Streak: number,
+    p2Streak: number?
+): { orange: number, red: number, white: number }
+    local player = math.max(0, math.floor(p1Streak))
+    local other = math.max(0, math.floor(p2Streak or p1Streak))
+    local both = math.min(player, other)
+
+    local perfect =
+        lerp(SharedMath.ZONE_WIDTH_WHITE, SharedMath.ZONE_WIDTH_WHITE_MIN, player / SharedMath.STREAK_DROP_GREAT)
+    local great = lerp(SharedMath.ZONE_WIDTH_RED, SharedMath.ZONE_WIDTH_RED_MIN, player / SharedMath.STREAK_DROP_GREAT)
+    local good = lerp(SharedMath.ZONE_WIDTH_ORANGE, 24, player / SharedMath.STREAK_DROP_GOOD)
+
+    if both >= SharedMath.STREAK_DROP_GREAT then
+        return { orange = 0, red = 0, white = SharedMath.ZONE_WIDTH_WHITE_MIN }
+    end
+    if both >= SharedMath.STREAK_DROP_GOOD then
+        return { orange = 0, red = great, white = perfect }
+    end
+    return { orange = good, red = great, white = perfect }
 end
 
 function SharedMath.IsHitScore(score: number): boolean
-    return score == SharedMath.SCORE_PERFECT or score == SharedMath.SCORE_RED or score == SharedMath.SCORE_GOOD
+    return score == SharedMath.SCORE_PERFECT or score == SharedMath.SCORE_GREAT or score == SharedMath.SCORE_GOOD
 end
 
-function SharedMath.GetOpenZoneHalfWidth(streak: number): number
-    local widths = SharedMath.GetZoneWidthsForStreak(streak)
+function SharedMath.GetHitRank(score: number): number
+    if score == SharedMath.SCORE_PERFECT then
+        return 3
+    elseif score == SharedMath.SCORE_GREAT then
+        return 2
+    elseif score == SharedMath.SCORE_GOOD then
+        return 1
+    end
+    return 0
+end
+
+function SharedMath.IsMissScore(score: number): boolean
+    return SharedMath.GetHitRank(score) == 0
+end
+
+-- Relative advantage for p1. Better hit +1; miss is -1 for the misser and +1 for
+-- the opponent. Equal hits (including both miss) are 0.
+function SharedMath.ExchangeDelta(p1Score: number, p2Score: number): number
+    local p1Miss = SharedMath.IsMissScore(p1Score)
+    local p2Miss = SharedMath.IsMissScore(p2Score)
+    if p1Miss and p2Miss then
+        return 0
+    end
+    if p1Miss then
+        return -2
+    end
+    if p2Miss then
+        return 2
+    end
+    local r1 = SharedMath.GetHitRank(p1Score)
+    local r2 = SharedMath.GetHitRank(p2Score)
+    if r1 > r2 then
+        return 1
+    elseif r2 > r1 then
+        return -1
+    end
+    return 0
+end
+
+function SharedMath.GetWinMargin(difficulty: string?): number
+    if difficulty == SharedMath.BOT_DIFFICULTY_EASY then
+        return SharedMath.WIN_MARGIN_EASY
+    elseif difficulty == SharedMath.BOT_DIFFICULTY_HARD then
+        return SharedMath.WIN_MARGIN_HARD
+    end
+    return SharedMath.WIN_MARGIN_MEDIUM
+end
+
+function SharedMath.GetOpenZoneHalfWidth(p1Streak: number, p2Streak: number?): number
+    local widths = SharedMath.GetZoneWidthsForStreak(p1Streak, p2Streak)
     local outer = widths.orange
     if outer <= 0 then
         outer = widths.red
@@ -72,11 +154,13 @@ function SharedMath.GetOpenZoneHalfWidth(streak: number): number
     return outer / 2
 end
 
--- True once the needle has travelled past the far edge of the open zone this
--- rotation. Waiting for a wrap-around second pass is a miss, even if shortest-arc
--- distance would still land inside the zone.
-function SharedMath.HasNeedlePassedZone(needleAngle: number, targetAngle: number, streak: number): boolean
-    local half = SharedMath.GetOpenZoneHalfWidth(streak)
+function SharedMath.HasNeedlePassedZone(
+    needleAngle: number,
+    targetAngle: number,
+    p1Streak: number,
+    p2Streak: number?
+): boolean
+    local half = SharedMath.GetOpenZoneHalfWidth(p1Streak, p2Streak)
     local far = (targetAngle + half) % 360
     if far <= 1e-9 then
         return SharedMath.GetShortestAngularDistance(needleAngle, targetAngle) > half
@@ -84,34 +168,37 @@ function SharedMath.HasNeedlePassedZone(needleAngle: number, targetAngle: number
     return needleAngle > far
 end
 
-function SharedMath.ScoreFromNeedle(needleAngle: number, targetAngle: number, streak: number): number
-    if SharedMath.HasNeedlePassedZone(needleAngle, targetAngle, streak) then
+function SharedMath.ScoreFromNeedle(
+    needleAngle: number,
+    targetAngle: number,
+    p1Streak: number,
+    p2Streak: number?
+): number
+    if SharedMath.HasNeedlePassedZone(needleAngle, targetAngle, p1Streak, p2Streak) then
         return SharedMath.SCORE_MISS
     end
     local angularDistance = SharedMath.GetShortestAngularDistance(needleAngle, targetAngle)
-    return SharedMath.ScoreFromAngularDistance(angularDistance, streak)
+    return SharedMath.ScoreFromAngularDistance(angularDistance, p1Streak, p2Streak)
 end
 
-function SharedMath.ScoreFromAngularDistance(angularDistance: number, streak: number): number
-    local widths = SharedMath.GetZoneWidthsForStreak(streak)
+function SharedMath.ScoreFromAngularDistance(angularDistance: number, p1Streak: number, p2Streak: number?): number
+    local widths = SharedMath.GetZoneWidthsForStreak(p1Streak, p2Streak)
     if angularDistance <= (widths.white / 2) then
         return SharedMath.SCORE_PERFECT
-    elseif angularDistance <= (widths.red / 2) then
-        return SharedMath.SCORE_RED
+    elseif widths.red > 0 and angularDistance <= (widths.red / 2) then
+        return SharedMath.SCORE_GREAT
     elseif widths.orange > 0 and angularDistance <= (widths.orange / 2) then
         return SharedMath.SCORE_GOOD
     end
     return SharedMath.SCORE_MISS
 end
 
--- If a rolled score names a field that is already closed (orange at high streak),
--- treat it as a miss so bot and human share the same open-window rule.
-function SharedMath.ClampScoreToOpenZones(score: number, streak: number): number
-    local widths = SharedMath.GetZoneWidthsForStreak(streak)
+function SharedMath.ClampScoreToOpenZones(score: number, p1Streak: number, p2Streak: number?): number
+    local widths = SharedMath.GetZoneWidthsForStreak(p1Streak, p2Streak)
     if score == SharedMath.SCORE_GOOD and widths.orange <= 0 then
         return SharedMath.SCORE_MISS
     end
-    if score == SharedMath.SCORE_RED and widths.red <= 0 then
+    if score == SharedMath.SCORE_GREAT and widths.red <= 0 then
         return SharedMath.SCORE_MISS
     end
     return score
@@ -124,10 +211,30 @@ function SharedMath.NextStreak(currentStreak: number, score: number): number
     return 0
 end
 
--- Deterministically derives target angle (0-359) for any rotation ID via stateless PRNG
+function SharedMath.StepTargetAngle(current: number, clockwise: boolean, distance: number): number
+    local span = if clockwise then SharedMath.TARGET_STEP_CW else SharedMath.TARGET_STEP_CCW
+    local step = math.clamp(distance, 0, span)
+    local nextAngle = if clockwise then current + step else current - step
+    return ((nextAngle % 360) + 360) % 360
+end
+
+-- Walk from a seed-derived start: each later rotation picks CW or CCW with equal
+-- chance, then a uniform step in that direction.
 function SharedMath.GetTargetAngle(masterSeed: number, rotationId: number): number
-    local rng = Random.new(masterSeed + rotationId)
-    return rng:NextInteger(0, 359)
+    local startRng = Random.new(masterSeed)
+    local angle = startRng:NextInteger(0, 359)
+    local safeId = math.max(1, math.floor(rotationId))
+    if safeId == 1 then
+        return angle
+    end
+    for id = 2, safeId do
+        local rng = Random.new(masterSeed + id)
+        local clockwise = rng:NextInteger(1, 2) == 1
+        local span = if clockwise then SharedMath.TARGET_STEP_CW else SharedMath.TARGET_STEP_CCW
+        local distance = rng:NextInteger(0, span)
+        angle = SharedMath.StepTargetAngle(angle, clockwise, distance)
+    end
+    return angle
 end
 
 -- Calculates shortest angular distance between two 0-360 degree headings (returns 0-180)
@@ -137,36 +244,34 @@ function SharedMath.GetShortestAngularDistance(angle1: number, angle2: number): 
 end
 
 -- Reconstructs continuous needle angle from absolute timeline (modulo handles negative bounds)
-function SharedMath.GetNeedleAngle(currentTime: number, startTime: number): number
+function SharedMath.GetNeedleAngle(currentTime: number, startTime: number, rotationDuration: number?): number
     local elapsed = math.max(0, currentTime - startTime)
-    return (elapsed * SharedMath.NEEDLE_SPEED) % 360
+    local duration = rotationDuration or SharedMath.ROTATION_DURATION
+    if duration <= 0 then
+        duration = SharedMath.ROTATION_DURATION
+    end
+    return (elapsed * (360.0 / duration)) % 360
 end
 
--- Bot Difficulty Weight Tables
--- Medium is bit-for-bit the original single bot-mode weight table, so a player who never
--- touches the difficulty picker sees zero behavior change. Easy/Hard are a tunable
--- starting point for post-implementation playtesting, not precision-balanced.
-SharedMath.BOT_DIFFICULTY_EASY = "Easy"
-SharedMath.BOT_DIFFICULTY_MEDIUM = "Medium"
-SharedMath.BOT_DIFFICULTY_HARD = "Hard"
+-- Bot rolls a quality every rotation (punch for punch). Weights are by difficulty.
 
 local BOT_WEIGHTS_EASY = {
-    { score = SharedMath.SCORE_PERFECT, weight = 10 },
-    { score = SharedMath.SCORE_GOOD, weight = 20 },
+    { score = SharedMath.SCORE_PERFECT, weight = 8 },
+    { score = SharedMath.SCORE_GREAT, weight = 18 },
+    { score = SharedMath.SCORE_GOOD, weight = 34 },
     { score = SharedMath.SCORE_MISS, weight = 40 },
-    { score = SharedMath.SCORE_SKIP, weight = 30 },
 }
 local BOT_WEIGHTS_MEDIUM = {
-    { score = SharedMath.SCORE_PERFECT, weight = 30 },
-    { score = SharedMath.SCORE_GOOD, weight = 40 },
-    { score = SharedMath.SCORE_MISS, weight = 20 },
-    { score = SharedMath.SCORE_SKIP, weight = 10 },
+    { score = SharedMath.SCORE_PERFECT, weight = 22 },
+    { score = SharedMath.SCORE_GREAT, weight = 32 },
+    { score = SharedMath.SCORE_GOOD, weight = 28 },
+    { score = SharedMath.SCORE_MISS, weight = 18 },
 }
 local BOT_WEIGHTS_HARD = {
-    { score = SharedMath.SCORE_PERFECT, weight = 55 },
-    { score = SharedMath.SCORE_GOOD, weight = 35 },
-    { score = SharedMath.SCORE_MISS, weight = 5 },
-    { score = SharedMath.SCORE_SKIP, weight = 5 },
+    { score = SharedMath.SCORE_PERFECT, weight = 42 },
+    { score = SharedMath.SCORE_GREAT, weight = 32 },
+    { score = SharedMath.SCORE_GOOD, weight = 18 },
+    { score = SharedMath.SCORE_MISS, weight = 8 },
 }
 SharedMath.BOT_WEIGHTS_BY_DIFFICULTY = {
     [SharedMath.BOT_DIFFICULTY_EASY] = BOT_WEIGHTS_EASY,

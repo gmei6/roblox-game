@@ -65,16 +65,39 @@ local CurrentMatchToken = 0
 
 local Player1Streak = 0
 local Player2Streak = 0
+local RotationWindows: { [number]: { start: number, duration: number } } = {}
+
+local function GetRotationWindow(rotationId: number): { start: number, duration: number }?
+    local window = RotationWindows[rotationId]
+    if window then
+        return window
+    end
+    if rotationId == CurrentRotationId + 1 then
+        local current = RotationWindows[CurrentRotationId]
+        if current then
+            return {
+                start = current.start + current.duration,
+                duration = SharedMath.GetRotationDuration(Player1Streak),
+            }
+        end
+    end
+    return nil
+end
 
 local function EvaluateClickScore(player: Player, rotationId: number, recvTime: number): number
     local rawPing = player:GetNetworkPing()
     local oneWayLatency = math.clamp(rawPing / 2, 0, SharedMath.MAX_PING_COMPENSATION)
     local estimatedClickTime = recvTime - oneWayLatency
 
-    local targetAngle = SharedMath.GetTargetAngle(MasterSeed, rotationId)
-    local needleAngle = SharedMath.GetNeedleAngle(estimatedClickTime, MatchStartTime)
+    local window = GetRotationWindow(rotationId)
+    if not window then
+        return SharedMath.SCORE_MISS
+    end
 
-    return SharedMath.ScoreFromNeedle(needleAngle, targetAngle, Player1Streak)
+    local targetAngle = SharedMath.GetTargetAngle(MasterSeed, rotationId)
+    local needleAngle = SharedMath.GetNeedleAngle(estimatedClickTime, window.start, window.duration)
+
+    return SharedMath.ScoreFromNeedle(needleAngle, targetAngle, Player1Streak, Player2Streak)
 end
 
 SubmitClick.OnServerEvent:Connect(function(player: Player, rotationId: any)
@@ -93,8 +116,12 @@ SubmitClick.OnServerEvent:Connect(function(player: Player, rotationId: any)
         return
     end
 
-    local rotStartTime = MatchStartTime + ((rotationId - 1) * SharedMath.ROTATION_DURATION)
-    local rotEndTime = rotStartTime + SharedMath.ROTATION_DURATION
+    local window = GetRotationWindow(rotationId)
+    if not window then
+        return
+    end
+    local rotStartTime = window.start
+    local rotEndTime = window.start + window.duration
     local recvTime = Workspace:GetServerTimeNow()
 
     if recvTime < (rotStartTime - SharedMath.JITTER_TOLERANCE) or recvTime > (rotEndTime + SharedMath.PING_BUFFER) then
@@ -125,15 +152,34 @@ function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, table
     CurrentRotationId = 1
     MasterSeed = Random.new():NextInteger(1, 1000000)
     TurnQueue = {}
+    RotationWindows = {}
     IsMatchRunning = true
     MatchAborted = false
 
+    local winMargin = SharedMath.GetWinMargin(botDifficulty)
+
     MatchStartTime = Workspace:GetServerTimeNow() + 3.0
-    SyncMatchStart:FireAllClients(MatchStartTime, MasterSeed, humanPlayer.UserId, BOT_USER_ID, true, tablePos)
+    RotationWindows[1] = {
+        start = MatchStartTime,
+        duration = SharedMath.GetRotationDuration(0),
+    }
+    SyncMatchStart:FireAllClients(
+        MatchStartTime,
+        MasterSeed,
+        humanPlayer.UserId,
+        BOT_USER_ID,
+        true,
+        tablePos,
+        winMargin
+    )
     task.wait(3.0)
 
     while IsMatchRunning and myToken == CurrentMatchToken do
-        local rotEndTime = MatchStartTime + (CurrentRotationId * SharedMath.ROTATION_DURATION)
+        local window = RotationWindows[CurrentRotationId]
+        if not window then
+            break
+        end
+        local rotEndTime = window.start + window.duration
         local timeUntilBatch = (rotEndTime + SharedMath.PING_BUFFER) - Workspace:GetServerTimeNow()
 
         if timeUntilBatch > 0 then
@@ -146,27 +192,25 @@ function MatchManager.RunMatch(humanPlayer: Player, botDifficulty: string, table
 
         local queue = TurnQueue[CurrentRotationId] or {}
         local p1Score = queue[humanPlayer.UserId] or SharedMath.SCORE_MISS
-        local p2Score = SharedMath.SCORE_IDLE
-        if SharedMath.IsBotBurstRotation(CurrentRotationId, botDifficulty) then
-            p2Score = SharedMath.ClampScoreToOpenZones(BotDecideScore(botDifficulty), Player2Streak)
-            Player2Streak = SharedMath.NextStreak(Player2Streak, p2Score)
-        end
+        local p2Score = SharedMath.ClampScoreToOpenZones(BotDecideScore(botDifficulty), Player1Streak, Player2Streak)
+        Player2Streak = SharedMath.NextStreak(Player2Streak, p2Score)
 
         Player1Streak = SharedMath.NextStreak(Player1Streak, p1Score)
 
-        local deltaM = p1Score - p2Score
+        local deltaM = SharedMath.ExchangeDelta(p1Score, p2Score)
         MatchMomentum = math.clamp(MatchMomentum + deltaM, SharedMath.MIN_MOMENTUM, SharedMath.MAX_MOMENTUM)
 
-        SyncMomentum:FireAllClients(MatchMomentum, Player1Streak, Player2Streak)
+        SyncMomentum:FireAllClients(MatchMomentum, Player1Streak, Player2Streak, p1Score, p2Score)
         TurnQueue[CurrentRotationId] = nil
 
-        if
-            math.abs(MatchMomentum) >= SharedMath.MAX_MOMENTUM
-            or CurrentRotationId >= SharedMath.MAX_MATCH_ROTATIONS
-        then
+        if math.abs(MatchMomentum) >= winMargin or CurrentRotationId >= SharedMath.MAX_MATCH_ROTATIONS then
             break
         end
         CurrentRotationId += 1
+        RotationWindows[CurrentRotationId] = {
+            start = window.start + window.duration,
+            duration = SharedMath.GetRotationDuration(Player1Streak),
+        }
     end
 
     -- A newer RunMatch call has already taken over the shared state -- abandon this

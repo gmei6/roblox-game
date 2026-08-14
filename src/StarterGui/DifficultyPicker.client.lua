@@ -66,7 +66,7 @@ hint.BackgroundTransparency = 1
 hint.Font = Enum.Font.Gotham
 hint.TextScaled = true
 hint.TextColor3 = Color3.fromRGB(140, 140, 140)
-hint.Text = "Walk away to cancel. The match starts as soon as you pick."
+hint.Text = "Easy first to +1. Medium +3. Hard +5. Walk away to cancel."
 hint.Parent = panel
 
 local function makeButton(name: string, color: Color3)
