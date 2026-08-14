@@ -11,6 +11,10 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local MatchManager = require(ServerScriptService:WaitForChild("MatchManager"))
 local SharedMath = require(ReplicatedStorage:WaitForChild("SharedMath"))
 
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ShowDifficultySelect = Remotes:WaitForChild("ShowDifficultySelect") :: RemoteEvent
+local SelectBotDifficulty = Remotes:WaitForChild("SelectBotDifficulty") :: RemoteEvent
+
 local WrestleTable = Workspace:WaitForChild("WrestleTable")
 local SeatP2 = WrestleTable:WaitForChild("Seat_Player2") :: Seat
 local PromptP2 = SeatP2:WaitForChild("ProximityPrompt") :: ProximityPrompt
@@ -18,45 +22,42 @@ local PromptP2 = SeatP2:WaitForChild("ProximityPrompt") :: ProximityPrompt
 local EasyMarker = WrestleTable:WaitForChild("EasyMarker") :: BasePart
 local MediumMarker = WrestleTable:WaitForChild("MediumMarker") :: BasePart
 local HardMarker = WrestleTable:WaitForChild("HardMarker") :: BasePart
-local EasyClickDetector = EasyMarker:WaitForChild("ClickDetector") :: ClickDetector
-local MediumClickDetector = MediumMarker:WaitForChild("ClickDetector") :: ClickDetector
-local HardClickDetector = HardMarker:WaitForChild("ClickDetector") :: ClickDetector
 
--- CanTouch=false alone does not suppress Roblox's built-in auto-sit-on-touch --
--- confirmed against Roblox's own Seat docs ("when a character touches an ENABLED
--- Seat...") and a devforum report that Seat:Sit() (used below, via the ProximityPrompt
--- flow) still works normally even while Disabled. Set once, permanently: this project
--- never wants touch-to-sit, only the scripted ProximityPrompt -> Seat:Sit() path.
+-- Floor markers are leftover from the old pre-sit picker. Hide them so sitting
+-- at the table is the only way to choose a bot.
+for _, marker in { EasyMarker, MediumMarker, HardMarker } do
+    marker.Transparency = 1
+    marker.CanCollide = false
+    marker.CanQuery = false
+    local detector = marker:FindFirstChildOfClass("ClickDetector")
+    if detector then
+        detector.MaxActivationDistance = 0
+    end
+    local label = marker:FindFirstChild("Label")
+    if label and label:IsA("LayerCollector") then
+        label.Enabled = false
+    end
+end
+
 SeatP2.CanTouch = false
 SeatP2.Disabled = true
+PromptP2.ObjectText = "Arm Wrestling"
+PromptP2.ActionText = "Sit"
+PromptP2.RequiresLineOfSight = false
+PromptP2.MaxActivationDistance = 40
+PromptP2.HoldDuration = 0
+PromptP2.Enabled = true
 
 local MatchActive = false
+local WaitingForDifficulty: Player? = nil
+local OccupantGraceUntil = 0
 local matchConnections: { RBXScriptConnection } = {}
 
-local DIFFICULTY_MARKER_SELECTED_COLOR = Color3.fromRGB(80, 200, 120)
-local DIFFICULTY_MARKER_UNSELECTED_COLOR = Color3.fromRGB(51, 51, 61)
-
--- Shared, world-visible "next match difficulty" -- there is only ever one match on this
--- table at a time, so the three ground markers control a single global setting rather
--- than a per-player choice. Whoever clicks last sets it; whoever sits next plays it.
-local NextBotDifficulty: string = SharedMath.BOT_DIFFICULTY_MEDIUM
-
-local function UpdateDifficultyMarkerColors()
-    EasyMarker.Color = if NextBotDifficulty == SharedMath.BOT_DIFFICULTY_EASY
-        then DIFFICULTY_MARKER_SELECTED_COLOR
-        else DIFFICULTY_MARKER_UNSELECTED_COLOR
-    MediumMarker.Color = if NextBotDifficulty == SharedMath.BOT_DIFFICULTY_MEDIUM
-        then DIFFICULTY_MARKER_SELECTED_COLOR
-        else DIFFICULTY_MARKER_UNSELECTED_COLOR
-    HardMarker.Color = if NextBotDifficulty == SharedMath.BOT_DIFFICULTY_HARD
-        then DIFFICULTY_MARKER_SELECTED_COLOR
-        else DIFFICULTY_MARKER_UNSELECTED_COLOR
-end
-
-local function SetNextBotDifficulty(difficulty: string)
-    NextBotDifficulty = difficulty
-    UpdateDifficultyMarkerColors()
-end
+local VALID_DIFFICULTIES = {
+    [SharedMath.BOT_DIFFICULTY_EASY] = true,
+    [SharedMath.BOT_DIFFICULTY_MEDIUM] = true,
+    [SharedMath.BOT_DIFFICULTY_HARD] = true,
+}
 
 local function SetPlayerControlsLocked(player: Player?, lock: boolean)
     if not player or not player.Character then
@@ -81,9 +82,17 @@ local function DisconnectMatchListeners()
     table.clear(matchConnections)
 end
 
+local function HideDifficultySelect(player: Player?)
+    if player then
+        ShowDifficultySelect:FireClient(player, false)
+    end
+end
+
 local function CleanupMatch(p1: Player?)
     MatchActive = false
+    WaitingForDifficulty = nil
     DisconnectMatchListeners()
+    HideDifficultySelect(p1)
 
     SetPlayerControlsLocked(p1, false)
 
@@ -94,14 +103,17 @@ local function CleanupMatch(p1: Player?)
         end
     end
 
+    SeatP2.Disabled = true
     task.wait(0.5)
     PromptP2.Enabled = true
 end
 
 local function AttachLifecycleGuards(p1: Player)
     local function onFault()
-        if MatchActive then
-            MatchManager.AbortMatch()
+        if MatchActive or WaitingForDifficulty == p1 then
+            if MatchActive then
+                MatchManager.AbortMatch()
+            end
             CleanupMatch(p1)
         end
     end
@@ -115,11 +127,10 @@ local function AttachLifecycleGuards(p1: Player)
         end)
     )
 
-    -- Catch un-sitting faults mid-match
     table.insert(
         matchConnections,
         SeatP2:GetPropertyChangedSignal("Occupant"):Connect(function()
-            if MatchActive and SeatP2.Occupant == nil then
+            if SeatP2.Occupant == nil and os.clock() >= OccupantGraceUntil then
                 onFault()
             end
         end)
@@ -143,7 +154,7 @@ local function AttachLifecycleGuards(p1: Player)
 end
 
 local function HandlePromptTrigger(seat: Seat, player: Player)
-    if MatchActive or seat.Occupant ~= nil then
+    if MatchActive or seat.Occupant ~= nil or WaitingForDifficulty ~= nil then
         return
     end
     local char = player.Character
@@ -151,7 +162,17 @@ local function HandlePromptTrigger(seat: Seat, player: Player)
         return
     end
     local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum and hum.Health > 0 and not hum.Sit then
+    if not hum or hum.Health <= 0 or hum.Sit then
+        return
+    end
+
+    seat.Disabled = false
+    seat:Sit(hum)
+    if seat.Occupant ~= hum then
+        local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+        if root then
+            root.CFrame = seat.CFrame + Vector3.new(0, 2.5, 0)
+        end
         seat:Sit(hum)
     end
 end
@@ -166,11 +187,11 @@ local function TryStartBotMatch(p1: Player, botDifficulty: string)
     end
 
     MatchActive = true
-
+    WaitingForDifficulty = nil
+    OccupantGraceUntil = os.clock() + 0.25
     PromptP2.Enabled = false
-
+    HideDifficultySelect(p1)
     SetPlayerControlsLocked(p1, true)
-    AttachLifecycleGuards(p1)
 
     local tableTop = WrestleTable:FindFirstChild("TableTop") :: BasePart?
     local tablePos = tableTop and tableTop.Position or Vector3.new(0, 3.5, 0)
@@ -183,11 +204,21 @@ local function TryStartBotMatch(p1: Player, botDifficulty: string)
     end)
 end
 
--- Sitting is the only trigger left -- the difficulty was already chosen (or defaulted
--- to Medium) via the ground markers before the player ever sat down, so pressing E
--- starts the match immediately. MatchManager.RunMatch handles its own 3-2-1 countdown.
+local function OfferDifficultySelect(player: Player)
+    if MatchActive or WaitingForDifficulty ~= nil then
+        return
+    end
+
+    WaitingForDifficulty = player
+    OccupantGraceUntil = os.clock() + 0.25
+    PromptP2.Enabled = false
+    SetPlayerControlsLocked(player, true)
+    AttachLifecycleGuards(player)
+    ShowDifficultySelect:FireClient(player, true)
+end
+
 local function HandleSeat2OccupancyChanged()
-    if MatchActive then
+    if MatchActive or WaitingForDifficulty ~= nil then
         return
     end
 
@@ -201,7 +232,7 @@ local function HandleSeat2OccupancyChanged()
         return
     end
 
-    TryStartBotMatch(player, NextBotDifficulty)
+    OfferDifficultySelect(player)
 end
 
 function SeatManager.Init()
@@ -210,17 +241,15 @@ function SeatManager.Init()
     end)
     SeatP2:GetPropertyChangedSignal("Occupant"):Connect(HandleSeat2OccupancyChanged)
 
-    EasyClickDetector.MouseClick:Connect(function()
-        SetNextBotDifficulty(SharedMath.BOT_DIFFICULTY_EASY)
+    SelectBotDifficulty.OnServerEvent:Connect(function(player: Player, difficulty: any)
+        if WaitingForDifficulty ~= player or MatchActive then
+            return
+        end
+        if typeof(difficulty) ~= "string" or not VALID_DIFFICULTIES[difficulty] then
+            return
+        end
+        TryStartBotMatch(player, difficulty)
     end)
-    MediumClickDetector.MouseClick:Connect(function()
-        SetNextBotDifficulty(SharedMath.BOT_DIFFICULTY_MEDIUM)
-    end)
-    HardClickDetector.MouseClick:Connect(function()
-        SetNextBotDifficulty(SharedMath.BOT_DIFFICULTY_HARD)
-    end)
-
-    UpdateDifficultyMarkerColors()
 end
 
 return SeatManager
